@@ -21,6 +21,18 @@ its own, and more games of the series are planned.
 Website: **https://mango77x.github.io/MHForever-site/** · Discord: **https://discord.gg/6xrxY2buDf** (bring your own
 copy of the game; no piracy talk) · Bugs: [issues](https://github.com/Mango77x/MHForever/issues)
 
+## Extended Gathering Hall research branch
+
+This branch builds on v0.16.0 for Freedom Unite Europe (ULES01213 v1.01).
+Use the same build and options on every client, with disposable copies of your saves.
+
+- `--hall-hub` enables the extended hall, Player Info, Guild Cards, Give and Receive. The original board temporarily shows up to three quest hosts as game peers.
+- `--hall-no-group` includes the extended hall and tests board browsing without changing the peer list. Joining still uses native quest groups of up to four.
+- Add `--hall-felyne-meal` for meals at the hall table.
+
+See the [Windows test guide and patch history](https://github.com/Skadi92/mhfu-remake-tools/tree/hall-hub-figurant/work/extended-gathering-hall/mhforever).
+The 0031 comparison build is pinned to `6227eb7`.
+
 ## Supported games
 
 | Game | Release | Status |
