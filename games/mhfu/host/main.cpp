@@ -342,6 +342,11 @@ std::uint32_t g_clone_block = 0;
 constexpr std::uint32_t kFigurantSlot = 5;
 bool g_hall_hub = false;          // --hall-hub: players beyond the game's 3 others are shown as figurants
 bool g_departure_lab = false;
+bool g_seat_masked = false;
+bool seat_probe_enabled() {
+    static const bool enabled = std::getenv("MHF_HUB_SEAT_PROBE") != nullptr;
+    return g_departure_lab && enabled;
+}
 bool g_hub_set_up = false; // the hub was set up at start: g_hall_hub then follows the hall joined (Runtime::adhoc_hub_on)
 std::uint32_t g_figurant_entry = 0; // a peer entry (0xC8 bytes) the figurant's arrival reads, in the user partition
 // Each player slot also has 0x1A800 bytes of VRAM (ObjManager::getPlayerFixVram: base + slot * 0x1A800), which the lobby
@@ -579,12 +584,29 @@ std::uint32_t own_row(psprecomp::GuestMemory &m) {
 }
 std::array<float, 3> g_board_opened_at{}; // where this player stood when it opened the board
 
+// 0889CF34 updates LobbyNet and its local hunter row together.
+void on_seat_probe_state(Runtime &rt, Context &ctx) {
+    if (!g_hall_hub || !seat_probe_enabled()) return;
+    auto &m = rt.memory();
+    const auto table = ctx.gpr[4];
+    if (!m.contains(table, 0x12D9)) return;
+    const auto before = m.load8(table + 0x12D5);
+    const auto after = static_cast<std::uint8_t>(ctx.gpr[5]);
+    if (before == after) return;
+    hub_log("[seat-probe] native state %02X -> %02X caller %08X, peers %u, quest entries %u\n",
+            before, after, ctx.gpr[31], m.load8(table + 0xEE3), m.load8(table + 0x12D8));
+}
+
 void quest_state_changed(Runtime &rt) {
     const std::uint8_t flags = (g_quest_hosting ? Runtime::kAdhocHubHosting : 0) | (g_quest_in_party ? Runtime::kAdhocHubInParty : 0);
     rt.set_adhoc_hub_quest(flags, g_quest_has_target ? &g_quest_target : nullptr);
 }
 void quest_forget(Runtime &rt) {
     g_quest_join_pending = false;
+    if (g_seat_masked) {
+        g_seat_masked = false;
+        rt.set_adhoc_hub_mask_seats(false);
+    }
     g_departure_members.clear();
     g_departure_committed_at.reset();
     g_quest_departing = false;
@@ -1045,8 +1067,20 @@ void hub_frame(Runtime &rt, Context &ctx) {
     } else if (g_board_open && now - g_board_seen_us > 300'000'000) {
         set_board_open(rt, false);
     }
+    // With MHF_HUB_SEAT_PROBE, Select toggles native visibility in the
+    // hall while MHFX continues to announce the same seats.
+    constexpr std::uint32_t kSelect = 1u;
+    if (seat_probe_enabled() && region::mh_pad_pressed &&
+        (m.load32(*region::mh_pad_pressed) & kSelect) != 0) {
+        g_seat_masked = !g_seat_masked;
+        rt.set_adhoc_hub_mask_seats(g_seat_masked);
+        hub_log("[seat-probe] native peers %s, owned seats %zu, assigned seat %u\n",
+                g_seat_masked ? "masked" : "restored", rt.adhoc_hub_owned_seats().size(),
+                unsigned(rt.adhoc_hub_has_seat()));
+    }
     // Asked to join a quest and given no seat (its host's party is full): the request is given up.
-    if (g_quest_in_party && g_quest_has_target && rt.adhoc_peer_hidden(g_quest_target) && now - g_quest_target_since_us > kSeatWaitFor) {
+    if (g_quest_in_party && g_quest_has_target && !g_quest_departing && !rt.adhoc_hub_has_seat() &&
+        now - g_quest_target_since_us > kSeatWaitFor) {
         g_quest_in_party = g_quest_has_target = false;
         quest_state_changed(rt);
         hub_log("[hub] no seat in the quest of %s: request given up\n", mac_text(g_quest_target).c_str());
@@ -3400,6 +3434,7 @@ int main(int argc, char **argv) {
                 runtime.register_hook("mh_hall_card_wait", &on_card_wait);
                 runtime.set_adhoc_visible_peers(3);
                 runtime.set_adhoc_hub_room(hub_room);
+                if (seat_probe_enabled()) runtime.register_hook("mh_hall_seat_probe_state", &on_seat_probe_state);
                 runtime.register_hook("mh_hall_board_poll", &on_board_poll);
                 runtime.register_hook("mh_hall_board_host", &on_board_host);
                 runtime.register_hook("mh_hall_board_join_result", &on_board_join_result);

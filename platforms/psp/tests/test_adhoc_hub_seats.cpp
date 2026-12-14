@@ -3,6 +3,7 @@
 #include "check.hpp"
 
 using mhf::psp::adhoc::hub::Mac;
+using mhf::psp::adhoc::hub::assigned;
 using mhf::psp::adhoc::hub::seat;
 using mhf::psp::adhoc::hub::shown;
 
@@ -23,6 +24,9 @@ int main() {
     MHF_CHECK((shown(host, true, {a, b}, nullptr, nullptr) == std::vector<Mac>{a, b}));
     MHF_CHECK(shown(a, false, {}, nullptr, nullptr).empty());                 // in the hall: figurants only
     const std::vector<Mac> host_seats{a, b};
+    MHF_CHECK(assigned(a, &host_seats));
+    MHF_CHECK(!assigned(c, &host_seats));
+    MHF_CHECK(!assigned(a, nullptr));
     MHF_CHECK(shown(c, false, {}, &host, &host_seats).empty());               // asked, no seat (yet): nobody
     MHF_CHECK(shown(a, false, {}, &host, nullptr).empty());                   // its host is not hosting (any more)
     // A seated player sees its host and the other seated players: mutual with the host and with them.

@@ -64,6 +64,7 @@ struct NetState {
     [[nodiscard]] bool hub_on() const;
     // Whether the game sees this player of the group: one of hub_shown, below (hle_net.cpp).
     [[nodiscard]] bool peer_visible(const adhoc::Mac &mac) const;
+    [[nodiscard]] const std::vector<adhoc::Mac> *hub_target_seats() const;
     [[nodiscard]] std::size_t game_peer_count() const;
     // --hall-hub: the groups go by seniority in the group (who joined first), not by MAC, so that a newcomer never takes
     // the place of a player the game already shows. Each player says how long it has been in the group ("MHFX" 'S'
@@ -81,6 +82,7 @@ struct NetState {
     std::map<adhoc::Mac, HubPeer> hub_peers;
     std::uint64_t hub_joined_us = 0, hub_last_said_us = 0;
     bool hub_settled = false;
+    bool hub_mask_seats = false;
     std::vector<adhoc::Mac> hub_shown;
     std::uint8_t hub_quest_flags = 0; // this player's, Runtime::set_adhoc_hub_quest
     bool hub_has_target = false;

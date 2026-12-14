@@ -14,6 +14,10 @@ namespace mhf::psp::adhoc::hub {
 using Mac = std::array<std::uint8_t, 6>;
 inline constexpr std::size_t kMaxSeats = 3;
 
+inline bool assigned(const Mac &guest, const std::vector<Mac> *host_seats) {
+    return host_seats && std::find(host_seats->begin(), host_seats->end(), guest) != host_seats->end();
+}
+
 // The host's seats: those of `previous` still asking, in their order, then new askers in the order given (oldest
 // first), at most `places`.
 inline std::vector<Mac> seat(const std::vector<Mac> &previous, const std::vector<Mac> &askers, std::size_t places) {
@@ -34,10 +38,7 @@ inline std::vector<Mac> seat(const std::vector<Mac> &previous, const std::vector
 inline std::vector<Mac> shown(const Mac &me, bool hosting, const std::vector<Mac> &my_seats, const Mac *target,
                               const std::vector<Mac> *host_seats) {
     if (hosting) return my_seats;
-    if (target == nullptr || host_seats == nullptr ||
-        std::find(host_seats->begin(), host_seats->end(), me) == host_seats->end()) {
-        return {};
-    }
+    if (target == nullptr || !assigned(me, host_seats)) return {};
     std::vector<Mac> party{*target};
     for (const Mac &m : *host_seats) {
         if (m != me && m != *target) party.push_back(m);

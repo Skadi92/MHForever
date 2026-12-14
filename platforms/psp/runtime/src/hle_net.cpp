@@ -214,6 +214,14 @@ bool NetState::peer_visible(const adhoc::Mac &mac) const {
     return std::find(hub_shown.begin(), hub_shown.end(), mac) != hub_shown.end();
 }
 
+const std::vector<adhoc::Mac> *NetState::hub_target_seats() const {
+    if (!hub_has_target) return nullptr;
+    const auto host = hub_peers.find(hub_target);
+    if (host == hub_peers.end() || !host->second.settled ||
+        (host->second.quest_flags & Runtime::kAdhocHubHosting) == 0) return nullptr;
+    return &host->second.seats;
+}
+
 namespace {
 constexpr std::uint8_t kHubSeniority = 'S';
 constexpr std::uint64_t kHubSayEvery = 500'000, kHubSettleAfter = 2'000'000, kHubSettleAtLatest = 6'000'000;
@@ -326,11 +334,8 @@ void NetState::hub_update(std::uint64_t now_us) {
         } else {
             hub_seats.clear();
         }
-        const auto host = hub_has_target ? hub_peers.find(hub_target) : hub_peers.end();
-        const bool host_ok = host != hub_peers.end() && host->second.settled &&
-                             (host->second.quest_flags & Runtime::kAdhocHubHosting) != 0;
         shown = adhoc::hub::shown(mac, hosting, hub_seats, hub_has_target ? &hub_target : nullptr,
-                                  host_ok ? &host->second.seats : nullptr);
+                                  hub_target_seats());
     } else {
         hub_seats.clear();
     }
@@ -350,6 +355,7 @@ void NetState::hub_update(std::uint64_t now_us) {
         if (host_outbox.size() >= 64) host_outbox.erase(host_outbox.begin());
         host_outbox.push_back({std::move(m), std::nullopt});
     }
+    if (hub_mask_seats) shown.clear();
     hub_shown = shown;
     std::string line = "me " + hub_mac_text(mac) + (hub_settled ? "" : " (settling)") + ", server list (" +
                        std::to_string(peers.size()) + "):";
@@ -608,6 +614,13 @@ std::span<const adhoc::Mac> Runtime::adhoc_hub_owned_seats() {
     const auto &s = hle::net_state(*this);
     return s.hub_on() ? std::span<const adhoc::Mac>(s.hub_seats) : std::span<const adhoc::Mac>{};
 }
+
+bool Runtime::adhoc_hub_has_seat() {
+    const auto &s = hle::net_state(*this);
+    return s.hub_on() && adhoc::hub::assigned(s.mac, s.hub_target_seats());
+}
+
+void Runtime::set_adhoc_hub_mask_seats(bool mask) { hle::net_state(*this).hub_mask_seats = mask; }
 
 void Runtime::set_adhoc_send_observer(AdhocSendObserver observer) { hle::net_state(*this).send_observer = observer; }
 

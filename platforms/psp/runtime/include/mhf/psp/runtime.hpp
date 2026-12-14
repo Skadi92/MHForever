@@ -240,6 +240,10 @@ public:
     void set_adhoc_hub_quest(std::uint8_t flags, const std::array<std::uint8_t, 6> *target);
     // Current seats assigned by this host, valid until the next network update.
     [[nodiscard]] std::span<const std::array<std::uint8_t, 6>> adhoc_hub_owned_seats();
+    [[nodiscard]] bool adhoc_hub_has_seat();
+    // Research probe. Keep seat announcements and hide the native peers.
+    void set_adhoc_hub_mask_seats(bool mask);
+
     [[nodiscard]] std::string adhoc_server();
     [[nodiscard]] bool adhoc_server_pending();
     // Prints the PSP threads and what they wait for to stderr (debugging hangs).
