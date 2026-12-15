@@ -428,6 +428,32 @@ void on_label_peer_index(Runtime &, Context &ctx) {
 // appearance, is moved by the lobby like a remote hunter from the target set here, and leaves after 5 s of silence.
 constexpr std::uint8_t kMessageAppearance = 'A', kMessagePosition = 'P';
 constexpr std::size_t kAppearancePayload = 0xCE - 0x18; // after the game's 24-byte header: name at +0x02, block at +0x16
+constexpr std::size_t kAppearanceEquipment = 0x36; // corresponds to +0x40 in the native peer entry
+constexpr std::size_t kEquipmentEntries = 6, kEquipmentEntrySize = 12;
+
+bool figurant_equipment_enabled() {
+    static const bool enabled = std::getenv("MHF_HALL_FIGURANT_EQUIPMENT") != nullptr;
+    return enabled;
+}
+
+bool update_appearance_equipment(std::span<std::uint8_t> appearance, std::span<const std::uint8_t> equipment) {
+    if (appearance.size() != kAppearancePayload || equipment.size() != kEquipmentEntries * kEquipmentEntrySize) return false;
+    bool changed = false;
+    auto pieces = appearance.subspan(kAppearanceEquipment, equipment.size());
+    for (std::size_t i = 0; i < kEquipmentEntries; ++i) {
+        const auto incoming = equipment.subspan(i * kEquipmentEntrySize, kEquipmentEntrySize);
+        for (std::size_t j = 0; j < kEquipmentEntries; ++j) {
+            const auto piece = pieces.subspan(j * kEquipmentEntrySize, kEquipmentEntrySize);
+            if (piece[1] != incoming[1]) continue;
+            if (!std::equal(incoming.begin(), incoming.end(), piece.begin())) {
+                std::copy(incoming.begin(), incoming.end(), piece.begin());
+                changed = true;
+            }
+            break;
+        }
+    }
+    return changed;
+}
 enum class FigurantStage { Heard, Loading, Live, Leaving };
 struct CardTarget { hall::Mac mac{}; hall::Card card{}; };
 std::array<CardTarget, 3> g_card_out{};
@@ -440,6 +466,7 @@ struct Figurant {
     } exchange;
     hall::Card card{};
     bool card_reply = false;
+    bool equipment_reload = false;
     std::array<std::uint8_t, 6> mac{};
     std::uint32_t index = 0;   // its blocks in the figurant pool (model memory, fixed VRAM part, peer entry)
     FigurantStage stage = FigurantStage::Heard;
@@ -866,6 +893,10 @@ void on_hub_message(Runtime &rt, const std::array<std::uint8_t, 6> &source, std:
     Figurant &f = *it;
     f.last_heard_us = rt.now_us();
     if (message[4] == kMessageAppearance && message.size() >= 8 + kAppearancePayload) {
+        if (figurant_equipment_enabled()) {
+            f.equipment_reload |= update_appearance_equipment(
+                f.appearance, message.subspan(8 + kAppearanceEquipment, kEquipmentEntries * kEquipmentEntrySize));
+        }
         f.appearance.assign(message.begin() + 8, message.begin() + 8 + kAppearancePayload);
     } else if (message[4] == kMessagePosition && message.size() >= 8 + 16) {
         std::memcpy(&f.x, message.data() + 8, 4);
@@ -1105,6 +1136,7 @@ void hub_frame(Runtime &rt, Context &ctx) {
             }
             g_bay_owner = static_cast<std::int32_t>(f.index);
             f.stage = FigurantStage::Loading;
+            f.equipment_reload = false;
             f.settled = 0;
             hub_log("[hub] figurant %s arrives through slot %u (pool %u)\n", mac_text(f.mac).c_str(), kFigurantSlot, f.index);
             break;
@@ -1152,7 +1184,7 @@ void hub_frame(Runtime &rt, Context &ctx) {
                         mac_text(f.mac).c_str(), load_float(m, f.player + 0x200), load_float(m, f.player + 0x208), f.x, f.z,
                         m.load32(f.player + 4), m.load8(f.player + 0x230), m.load16(f.player + 0x1E6),
                         bay_player == f.player ? "yes" : "no");
-            if (gone) {
+            if (gone || (f.equipment_reload && !g_quest_departing && queue_kind == 0)) {
                 // Back into slot 5, with the bay pointed at its memory, for the lobby to take it away as usual.
                 if (g_bay_owner >= 0 || bay_player != 0 || !point_bay(m, f.index)) break;
                 m.store32(slots + kFigurantSlot * 4, f.player);
@@ -1162,7 +1194,8 @@ void hub_frame(Runtime &rt, Context &ctx) {
                 rt.call(call, *region::mh_lobby_player_leave);
                 g_bay_owner = static_cast<std::int32_t>(f.index);
                 f.stage = FigurantStage::Leaving;
-                hub_log("[hub] figurant %s leaves (%s)\n", mac_text(f.mac).c_str(), silent ? "silent" : "now shown by the game");
+                hub_log("[hub] figurant %s leaves (%s)\n", mac_text(f.mac).c_str(),
+                        gone ? (silent ? "silent" : "now shown by the game") : "equipment changed");
                 break;
             }
             show_figurant(rt, ctx, f);
@@ -1170,6 +1203,13 @@ void hub_frame(Runtime &rt, Context &ctx) {
         case FigurantStage::Leaving:
             if (bay_player != 0) break;
             g_bay_owner = -1;
+            if (!gone && f.equipment_reload && !g_quest_departing) {
+                f.stage = FigurantStage::Heard;
+                f.player = 0;
+                f.placed = false;
+                f.fresh_position = true;
+                break;
+            }
             g_pool_used[f.index] = false;
             hub_log("[hub] figurant %s gone\n", mac_text(f.mac).c_str());
             it = g_figurants.erase(it);
@@ -1904,7 +1944,6 @@ void reserve_staging_block(Runtime &rt) {
 // program writes them into that hunter's peer entry and, in the lobby, has the game queue the hunter's departure and
 // arrival, which load the model again from the entry, as when someone leaves and comes back.
 constexpr std::uint32_t kGameSysEquipment = 0x4C0;   // 6 entries of 12 bytes {u8 kind, u8 piece, u16 id, ...}
-constexpr std::uint32_t kEquipmentEntries = 6, kEquipmentEntrySize = 12;
 constexpr std::uint32_t kLobbySlotMacs = 0x50;       // lobby object: the MAC of each player slot, 8 bytes apart
 constexpr std::uint8_t kMessageEquipment = 'E', kMessageVersion = 1;
 constexpr std::size_t kEquipmentMessageSize = 8 + kEquipmentEntries * kEquipmentEntrySize;
@@ -1927,6 +1966,7 @@ void send_equipment_message(Runtime &rt) {
         message[4] = kMessageEquipment;
         message[5] = kMessageVersion;
         for (std::uint32_t i = 0; i < kEquipmentEntries * kEquipmentEntrySize; ++i) message[8 + i] = m.load8(game + kGameSysEquipment + i);
+        if (g_hall_hub && figurant_equipment_enabled()) update_appearance_equipment(g_own_appearance, std::span(message).subspan(8));
         rt.send_adhoc_message(std::move(message));
         std::fprintf(stderr, "[hall-equipment] equipment sent to the hall (weapon %04X)\n", m.load16(game + kGameSysEquipment + 2));
     }
@@ -1978,6 +2018,14 @@ void on_adhoc_message(Runtime &rt, const std::array<std::uint8_t, 6> &source, st
         psprecomp::GuestMemory &m = rt.memory();
         const std::uint32_t entry = find_peer(m, source);
         if (entry == 0) {
+            if (g_hall_hub && figurant_equipment_enabled() && rt.adhoc_peer_hidden(source)) {
+                const auto f = std::find_if(g_figurants.begin(), g_figurants.end(), [&](const Figurant &hunter) { return hunter.mac == source; });
+                if (f != g_figurants.end() && update_appearance_equipment(f->appearance, message.subspan(8))) {
+                    f->equipment_reload = true;
+                    hub_log("[hall-equipment] updated figurant %s\n", mac_text(source).c_str());
+                    return;
+                }
+            }
             std::fprintf(stderr, "[hall-equipment] equipment from %s, not in the hall's peers\n", mac_text(source).c_str());
             return;
         }
