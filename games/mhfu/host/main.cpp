@@ -1951,8 +1951,12 @@ void on_adhoc_message(Runtime &rt, const std::array<std::uint8_t, 6> &source, st
         if (g_hall_hub && message.size() >= 8 && message[4] == 'B') {
             const auto now = rt.now_us();
             std::erase_if(g_board_pending, [&](const BoardPacket &p) { return now - p.time > 1'000'000; });
-            if (message[5] == 1 && hub_in_lobby(rt) && g_board_pending.size() < 32 && board_incoming(rt, source, message.subspan(8))) {
-                g_board_pending.push_back({source, now, {message.begin() + 8, message.end()}});
+            const auto payload = message.subspan(8);
+            if (message[5] == 1 && hub_in_lobby(rt) && g_board_pending.size() < 32 && board_incoming(rt, source, payload) &&
+                std::none_of(g_board_pending.begin(), g_board_pending.end(), [&](const BoardPacket &p) {
+                    return p.source == source && hall::Board::queued_party_duplicate(payload, p.bytes);
+                })) {
+                g_board_pending.push_back({source, now, {payload.begin(), payload.end()}});
                 hub_log("[board] queued 66/%02X from %s\n", message[15], mac_text(source).c_str());
             }
             return;

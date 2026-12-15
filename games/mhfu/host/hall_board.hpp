@@ -17,6 +17,13 @@ struct Board {
         return {start, start + std::min(rows, count - start), (current + 1) % pages};
     }
     enum class Message { none, list, listing, details, party };
+    // Compare a validated party reply with one still in the queue. A retry that
+    // arrives after delivery must still reach the game's own state machine.
+    static bool queued_party_duplicate(std::span<const std::uint8_t> incoming, std::span<const std::uint8_t> pending) {
+        return incoming.size() >= 25 && incoming[5] == 2 && incoming[7] == 5 &&
+               std::equal(incoming.begin(), incoming.end(), pending.begin(), pending.end());
+    }
+
     static Message classify(std::span<const std::uint8_t> d, const Mac &source, const Mac &local) {
         if (d.size() < 24 || d[4] != 1 || d[6] != 0x66 || 24u + 256u * d[8] + d[9] != d.size()) return Message::none;
         const auto address = d.subspan(14, 6);

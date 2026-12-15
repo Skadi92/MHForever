@@ -48,5 +48,13 @@ int main() {
     packet[27] ^= 1;
     packet[14] ^= 1;
     check(411, 5, 2, M::none);
+    auto party = std::span(packet).first(411);
+    packet[7] = 5;
+    auto retry = packet;
+    MHF_CHECK(Board::queued_party_duplicate(party, std::span(retry).first(411)));
+    retry[10] ^= 1; // a different sequence number
+    MHF_CHECK(!Board::queued_party_duplicate(party, std::span(retry).first(411)));
+    packet[5] = 1;
+    MHF_CHECK(!Board::queued_party_duplicate(party, party));
     return mhf::test::finish("test_hall_board");
 }
