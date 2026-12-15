@@ -511,6 +511,7 @@ bool g_quest_departing = false;
 std::array<std::uint8_t, 6> g_quest_target{};
 std::uint64_t g_quest_target_since_us = 0;
 bool g_quest_join_pending = false;
+std::vector<hall::Mac> g_appearance_reloads;
 
 // Departure research: track a seated hunter's readiness from MHFX P, even
 // when that hunter's native data is currently available. 67/04 records which
@@ -578,6 +579,20 @@ std::uint32_t own_row(psprecomp::GuestMemory &m) {
     return 0;
 }
 std::array<float, 3> g_board_opened_at{}; // where this player stood when it opened the board
+
+// Diagnose the quest model update seen in the socom.cc guest crash, without changing guest registers or memory.
+void on_hall_quest_model_trace(Runtime &rt, Context &ctx) {
+    if (!g_hall_hub) return;
+    auto &m = rt.memory();
+    const auto actor = ctx.gpr[18], model = ctx.gpr[16];
+    const bool actor_valid = m.contains(actor, 0x1094);
+    const bool model_valid = m.contains(model, 0x150);
+    static unsigned samples = 0;
+    if (actor_valid && model_valid && samples++ >= 12) return;
+    hub_log("[hall-fault] quest model update actor=%08X model=%08X actor_model=%08X model_children=%08X/%08X sp=%08X\n",
+            actor, model, actor_valid ? m.load32(actor + 0x1090) : 0u,
+            model_valid ? m.load32(model + 0x148) : 0u, model_valid ? m.load32(model + 0x14C) : 0u, ctx.gpr[29]);
+}
 
 void quest_state_changed(Runtime &rt) {
     const std::uint8_t flags = (g_quest_hosting ? Runtime::kAdhocHubHosting : 0) | (g_quest_in_party ? Runtime::kAdhocHubInParty : 0);
@@ -788,6 +803,7 @@ bool hub_in_lobby(Runtime &rt) {
         left_hall = true;
         g_board_pending.clear();
         g_hall_quests.clear();
+        g_appearance_reloads.clear();
         if (g_board_open) set_board_open(rt, false);
     } else if (left_hall) {
         left_hall = false;
@@ -1003,7 +1019,13 @@ void hub_frame(Runtime &rt, Context &ctx) {
         }
         // Back in the hall without a quest (left, cancelled or played): out of its party too.
         static bool had_quest = false;
-        const bool has_quest = p[30] == 3 || p[30] == 4;
+        const bool has_quest = p[30] == 3 || p[30] == 4 || p[30] == 5;
+        if (p[30] == 5 && had_quest && !g_quest_departing && (g_quest_hosting || g_quest_in_party)) {
+            g_quest_departing = true;
+            if (g_quest_hosting) announce_quest(rt, false);
+            if (g_departure_lab) g_departure_committed_at = rt.now_us();
+            hub_log("[departure] native row entered state 05; keeping quest seats\n");
+        }
         if (had_quest && !has_quest && !g_quest_departing && (g_quest_hosting || g_quest_in_party)) {
             g_quest_hosting = g_quest_in_party = g_quest_has_target = false;
             g_quest_posted.clear();
@@ -1047,7 +1069,8 @@ void hub_frame(Runtime &rt, Context &ctx) {
         set_board_open(rt, false);
     }
     // Asked to join a quest and given no seat (its host's party is full): the request is given up.
-    if (g_quest_in_party && g_quest_has_target && rt.adhoc_peer_hidden(g_quest_target) && now - g_quest_target_since_us > kSeatWaitFor) {
+    if (g_quest_in_party && g_quest_has_target && !g_quest_departing &&
+        rt.adhoc_peer_hidden(g_quest_target) && now - g_quest_target_since_us > kSeatWaitFor) {
         g_quest_in_party = g_quest_has_target = false;
         quest_state_changed(rt);
         hub_log("[hub] no seat in the quest of %s: request given up\n", mac_text(g_quest_target).c_str());
@@ -1888,8 +1911,6 @@ constexpr std::size_t kEquipmentMessageSize = 8 + kEquipmentEntries * kEquipment
 constexpr bool kHallAppearanceMapped = region::mh_game_sys_ptr && region::mh_peer_table_ptr &&
                                        region::mh_lobby_player_queue_ptr && region::mh_lobby_player_leave &&
                                        region::mh_lobby_player_arrive;
-std::vector<std::array<std::uint8_t, 6>> g_appearance_reloads; // hunters whose entry changed, for the lobby
-
 std::string mac_text(const std::array<std::uint8_t, 6> &mac) {
     char text[18];
     std::snprintf(text, sizeof text, "%02x:%02x:%02x:%02x:%02x:%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
@@ -1949,6 +1970,7 @@ void on_adhoc_message(Runtime &rt, const std::array<std::uint8_t, 6> &source, st
             return;
         }
         if (message.size() < kEquipmentMessageSize || message[4] != kMessageEquipment || message[5] != kMessageVersion) return;
+        if (g_hall_hub && (!hub_in_lobby(rt) || g_quest_departing)) return;
         psprecomp::GuestMemory &m = rt.memory();
         const std::uint32_t entry = find_peer(m, source);
         if (entry == 0) {
@@ -2083,7 +2105,7 @@ void hub_clone_test(Runtime &rt, Context &ctx) {
 void on_lobby_peers_update(Runtime &rt, Context &ctx) {
     if constexpr (kHallAppearanceMapped) {
         if (clone_test()) hub_clone_test(rt, ctx);
-        if (g_appearance_reloads.empty()) return;
+        if (g_appearance_reloads.empty() || (g_hall_hub && (!hub_in_lobby(rt) || g_quest_departing))) return;
         psprecomp::GuestMemory &m = rt.memory();
         const std::uint32_t lobby = ctx.gpr[4];
         const std::uint32_t queue = m.load32(*region::mh_lobby_player_queue_ptr);
@@ -3404,6 +3426,8 @@ int main(int argc, char **argv) {
                 runtime.register_hook("mh_hall_board_poll", &on_board_poll);
                 runtime.register_hook("mh_hall_board_host", &on_board_host);
                 runtime.register_hook("mh_hall_board_join_result", &on_board_join_result);
+                if (std::getenv("MHF_HALL_FAULT_TRACE") != nullptr)
+                    runtime.register_hook("mh_hall_quest_model_trace", &on_hall_quest_model_trace);
                 runtime.set_adhoc_send_observer(&on_game_datagram_sent);
             }
             if constexpr (kHallAppearanceMapped) {
