@@ -343,6 +343,7 @@ constexpr std::uint32_t kFigurantSlot = 5;
 bool g_hall_hub = false;          // --hall-hub: players beyond the game's 3 others are shown as figurants
 bool g_departure_lab = false;
 bool g_seat_masked = false;
+bool g_seat_probe_detached = false;
 bool seat_probe_enabled() {
     static const bool enabled = std::getenv("MHF_HUB_SEAT_PROBE") != nullptr;
     return g_departure_lab && enabled;
@@ -595,6 +596,12 @@ void on_seat_probe_state(Runtime &rt, Context &ctx) {
     if (before == after) return;
     hub_log("[seat-probe] native state %02X -> %02X caller %08X, peers %u, quest entries %u\n",
             before, after, ctx.gpr[31], m.load8(table + 0xEE3), m.load8(table + 0x12D8));
+    if (g_seat_masked && g_quest_has_target && (before == 3 || before == 4) && after == 2 &&
+        region::mh_hall_guest_dissolved_return && ctx.gpr[31] == *region::mh_hall_guest_dissolved_return &&
+        rt.adhoc_hub_has_seat()) {
+        g_seat_probe_detached = true;
+        hub_log("[seat-probe] native contract dissolved while masked; keeping the host's reservation\n");
+    }
 }
 
 void quest_state_changed(Runtime &rt) {
@@ -603,6 +610,7 @@ void quest_state_changed(Runtime &rt) {
 }
 void quest_forget(Runtime &rt) {
     g_quest_join_pending = false;
+    g_seat_probe_detached = false;
     if (g_seat_masked) {
         g_seat_masked = false;
         rt.set_adhoc_hub_mask_seats(false);
@@ -799,7 +807,8 @@ std::vector<std::uint8_t> hub_message(std::uint8_t type, std::size_t size) {
 // and the lobby's queue are gone with it: the figurants are forgotten, and nothing of theirs is touched any more (the
 // hooks below run in the executable, in quests too; seen on socom.cc: 4 of 5 games crashed as the quest started).
 bool hub_in_lobby(Runtime &rt) {
-    const mhf::psp::Program *overlay = rt.active_overlay_at(*region::mh_lobby_player_queue_ptr);
+    // The queue pointer is outside the overlay's code range.
+    const mhf::psp::Program *overlay = rt.active_overlay_at(*region::mh_lobby_player_arrive);
     const bool in_lobby = overlay != nullptr && std::string_view(overlay->name).ends_with("_ovl_lobby_task");
     // The quest state lasts through the quest: the party's players keep seeing each other there (its datagrams, the
     // game's broadcasts). It is forgotten once back in the hall. (Forgotten as the hall was left, the party saw nobody
@@ -1025,7 +1034,8 @@ void hub_frame(Runtime &rt, Context &ctx) {
         // Back in the hall without a quest (left, cancelled or played): out of its party too.
         static bool had_quest = false;
         const bool has_quest = p[30] == 3 || p[30] == 4;
-        if (had_quest && !has_quest && !g_quest_departing && (g_quest_hosting || g_quest_in_party)) {
+        if (had_quest && !has_quest && !g_quest_departing && !g_seat_probe_detached &&
+            (g_quest_hosting || g_quest_in_party)) {
             g_quest_hosting = g_quest_in_party = g_quest_has_target = false;
             g_quest_posted.clear();
             quest_state_changed(rt);
@@ -1055,6 +1065,7 @@ void hub_frame(Runtime &rt, Context &ctx) {
         const bool heard = std::any_of(g_hall_quests.begin(), g_hall_quests.end(), [](const HallQuest &q) { return q.host == g_quest_target; });
         if (!heard && now - g_quest_target_since_us > kQuestHeardFor) {
             g_quest_has_target = g_quest_in_party = false;
+            g_seat_probe_detached = false;
             quest_state_changed(rt);
             hub_log("[hub] the quest joined is no longer said: left it\n");
         }
@@ -1077,11 +1088,18 @@ void hub_frame(Runtime &rt, Context &ctx) {
         hub_log("[seat-probe] native peers %s, owned seats %zu, assigned seat %u\n",
                 g_seat_masked ? "masked" : "restored", rt.adhoc_hub_owned_seats().size(),
                 unsigned(rt.adhoc_hub_has_seat()));
+        if (!g_seat_masked && g_seat_probe_detached) {
+            // This probe cannot yet restore a native contract. Release its retained reservation when it ends.
+            g_quest_in_party = g_quest_has_target = g_quest_join_pending = g_seat_probe_detached = false;
+            quest_state_changed(rt);
+            hub_log("[seat-probe] released the retained reservation\n");
+        }
     }
     // Asked to join a quest and given no seat (its host's party is full): the request is given up.
     if (g_quest_in_party && g_quest_has_target && !g_quest_departing && !rt.adhoc_hub_has_seat() &&
         now - g_quest_target_since_us > kSeatWaitFor) {
         g_quest_in_party = g_quest_has_target = false;
+        g_seat_probe_detached = false;
         quest_state_changed(rt);
         hub_log("[hub] no seat in the quest of %s: request given up\n", mac_text(g_quest_target).c_str());
     }

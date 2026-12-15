@@ -56,6 +56,7 @@ mh_obj_manager = 0x08A62C5C # ObjManager*; its model memory tables start at +0x8
 mh_game_sys_ptr = 0x089CC438 # GameSys*; the player's equipment (6 x 12 bytes, weapon first) at +0x4C0
 mh_peer_table_ptr = 0x09A0B544 # the hall's peers: count (s8) at +0xEE3, 0xC8-byte entries at +0x57C (MAC, name, look)
 mh_hall_local_mac = 0x09A2887C # 0889C518 returns this MAC, excluded by Player Info (0883B3D4)
+mh_hall_guest_dissolved_return = 0x0889A990 # LobbyNet state update returns here when the guest's contract dissolves
 mh_hall_card_ptr = 0x09A5242C # GuildCard*
 mh_hall_gift_dispatch = 0x0889B1A4 # native hall exchange handler
 mh_hall_card_receive = 0x088FC810 # native receiver, called by 0889B2D8
