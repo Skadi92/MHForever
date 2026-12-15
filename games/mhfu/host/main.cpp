@@ -608,17 +608,34 @@ std::uint32_t own_row(psprecomp::GuestMemory &m) {
 std::array<float, 3> g_board_opened_at{}; // where this player stood when it opened the board
 
 // Diagnose the quest model update seen in the socom.cc guest crash, without changing guest registers or memory.
+// The crash is the second weapon model (+0x1094: shield, second blade, quiver) read through a null pointer while the
+// hunter's weapon class (+0x1E8) says there is one. Each change of what decides the two is logged once per hunter.
 void on_hall_quest_model_trace(Runtime &rt, Context &ctx) {
     if (!g_hall_hub) return;
     auto &m = rt.memory();
     const auto actor = ctx.gpr[18], model = ctx.gpr[16];
-    const bool actor_valid = m.contains(actor, 0x1094);
-    const bool model_valid = m.contains(model, 0x150);
-    static unsigned samples = 0;
-    if (actor_valid && model_valid && samples++ >= 12) return;
-    hub_log("[hall-fault] quest model update actor=%08X model=%08X actor_model=%08X model_children=%08X/%08X sp=%08X\n",
-            actor, model, actor_valid ? m.load32(actor + 0x1090) : 0u,
-            model_valid ? m.load32(model + 0x148) : 0u, model_valid ? m.load32(model + 0x14C) : 0u, ctx.gpr[29]);
+    if (!m.contains(actor, 0x1098)) {
+        hub_log("[hall-fault] quest model update actor=%08X model=%08X sp=%08X\n", actor, model, ctx.gpr[29]);
+        return;
+    }
+    const std::uint32_t slot = m.load16(actor + 0x1E6);
+    const std::uint32_t weapon_class = m.load8(actor + 0x1E8), second = m.load32(actor + 0x1094);
+    const bool two_parts = weapon_class == 3 || weapon_class == 4 || weapon_class == 6 || weapon_class == 9 || weapon_class == 10;
+    std::uint32_t record_weapon = 0xFFFF, file = 0xFFFF, state = 0xFF;
+    const std::uint32_t game = m.load32(*region::mh_game_sys_ptr), objects = m.load32(*region::mh_obj_manager);
+    if (slot < 6 && m.contains(game + slot * 0x8C + 0x62, 2)) record_weapon = m.load16(game + slot * 0x8C + 0x62);
+    if (slot < 6 && m.contains(objects + kObjResourceFiles, 96)) {
+        file = m.load16(objects + kObjResourceFiles + (slot * kModelPieces + 6) * 2);
+        state = m.load8(objects + kObjResourceStates + slot * kModelPieces + 6);
+    }
+    const std::array<std::uint32_t, 8> now{actor, weapon_class, m.load16(actor + 0x534), model, second, record_weapon, file, state};
+    static std::array<std::array<std::uint32_t, 8>, 6> last{};
+    auto &before = last[std::min<std::uint32_t>(slot, 5)];
+    if (now == before) return;
+    before = now;
+    hub_log("[hall-fault] slot %u actor=%08X class %u model id %04X, models %08X/%08X, record weapon %04X, file %04X state %u%s\n",
+            slot, actor, weapon_class, m.load16(actor + 0x534), model, second, record_weapon, file, state,
+            two_parts && second == 0 ? " MISSING SECOND MODEL" : "");
 }
 
 void quest_state_changed(Runtime &rt) {
@@ -1956,6 +1973,23 @@ std::string mac_text(const std::array<std::uint8_t, 6> &mac) {
     return text;
 }
 
+// Writes 6 equipment entries into a hunter's row of the peer table, matched by piece (byte 1), whatever the order.
+bool store_row_equipment(psprecomp::GuestMemory &m, std::uint32_t row, std::span<const std::uint8_t> equipment) {
+    bool changed = false;
+    for (std::uint32_t i = 0; i < kEquipmentEntries; ++i) {
+        const auto in = equipment.subspan(i * kEquipmentEntrySize, kEquipmentEntrySize);
+        for (std::uint32_t j = 0; j < kEquipmentEntries; ++j) {
+            const std::uint32_t slot = row + kPeerEquipment + j * kEquipmentEntrySize;
+            if (m.load8(slot + 1) != in[1]) continue;
+            for (std::uint32_t b = 0; b < kEquipmentEntrySize; ++b) {
+                if (m.load8(slot + b) != in[b]) { m.store8(slot + b, in[b]); changed = true; }
+            }
+            break;
+        }
+    }
+    return changed;
+}
+
 void send_equipment_message(Runtime &rt) {
     if constexpr (kHallAppearanceMapped) {
         psprecomp::GuestMemory &m = rt.memory();
@@ -1966,7 +2000,12 @@ void send_equipment_message(Runtime &rt) {
         message[4] = kMessageEquipment;
         message[5] = kMessageVersion;
         for (std::uint32_t i = 0; i < kEquipmentEntries * kEquipmentEntrySize; ++i) message[8 + i] = m.load8(game + kGameSysEquipment + i);
-        if (g_hall_hub && figurant_equipment_enabled()) update_appearance_equipment(g_own_appearance, std::span(message).subspan(8));
+        const auto equipment = std::span<const std::uint8_t>(message).subspan(8);
+        // A quest takes every hunter's equipment, this one's included, from the peer table, while this hunter's model
+        // stays the one the swap loaded. Left as it was on entering the hall, the row gave the new weapon the old one's
+        // class: a class with a second model (shield, second blade, quiver) then crashed the quest's first frame.
+        if (const std::uint32_t row = own_row(m); row != 0) store_row_equipment(m, row, equipment);
+        if (g_hall_hub) update_appearance_equipment(g_own_appearance, equipment);
         rt.send_adhoc_message(std::move(message));
         std::fprintf(stderr, "[hall-equipment] equipment sent to the hall (weapon %04X)\n", m.load16(game + kGameSysEquipment + 2));
     }
@@ -2018,29 +2057,20 @@ void on_adhoc_message(Runtime &rt, const std::array<std::uint8_t, 6> &source, st
         psprecomp::GuestMemory &m = rt.memory();
         const std::uint32_t entry = find_peer(m, source);
         if (entry == 0) {
-            if (g_hall_hub && figurant_equipment_enabled() && rt.adhoc_peer_hidden(source)) {
+            if (g_hall_hub && rt.adhoc_peer_hidden(source)) {
                 const auto f = std::find_if(g_figurants.begin(), g_figurants.end(), [&](const Figurant &hunter) { return hunter.mac == source; });
-                if (f != g_figurants.end() && update_appearance_equipment(f->appearance, message.subspan(8))) {
-                    f->equipment_reload = true;
-                    hub_log("[hall-equipment] updated figurant %s\n", mac_text(source).c_str());
+                if (f != g_figurants.end()) {
+                    if (update_appearance_equipment(f->appearance, message.subspan(8))) {
+                        f->equipment_reload = figurant_equipment_enabled(); // else its model changes the next time it loads
+                        hub_log("[hall-equipment] updated figurant %s\n", mac_text(source).c_str());
+                    }
                     return;
                 }
             }
             std::fprintf(stderr, "[hall-equipment] equipment from %s, not in the hall's peers\n", mac_text(source).c_str());
             return;
         }
-        bool changed = false;
-        for (std::uint32_t i = 0; i < kEquipmentEntries; ++i) { // matched by piece (byte 1), whatever the order
-            const std::uint8_t *in = message.data() + 8 + i * kEquipmentEntrySize;
-            for (std::uint32_t j = 0; j < kEquipmentEntries; ++j) {
-                const std::uint32_t slot = entry + kPeerEquipment + j * kEquipmentEntrySize;
-                if (m.load8(slot + 1) != in[1]) continue;
-                for (std::uint32_t b = 0; b < kEquipmentEntrySize; ++b) {
-                    if (m.load8(slot + b) != in[b]) { m.store8(slot + b, in[b]); changed = true; }
-                }
-                break;
-            }
-        }
+        const bool changed = store_row_equipment(m, entry, message.subspan(8));
         std::fprintf(stderr, "[hall-equipment] equipment from %s%s\n", mac_text(source).c_str(), changed ? ", reloading its model" : ", unchanged");
         if (changed && std::find(g_appearance_reloads.begin(), g_appearance_reloads.end(), source) == g_appearance_reloads.end()) {
             g_appearance_reloads.push_back(source);
