@@ -884,6 +884,10 @@ export function GameSettingsPage({ state, onChange, onChangeCopy, onRemoveCopy, 
           <Toggle on={s.fastSupplyBox ?? false} onToggle={() => onChange({ fastSupplyBox: !(s.fastSupplyBox ?? false) })} label="Fast supply box" />
         </div>
         <div className="srow">
+          <div className="slabel"><b>Fast transitions</b><span>Shortens the black and loading screens between the village, the house, the farm and the offline hall. Europe only.</span></div>
+          <Toggle on={s.fastTransitions ?? false} onToggle={() => onChange({ fastTransitions: !(s.fastTransitions ?? false) })} label="Fast transitions" />
+        </div>
+        <div className="srow">
           <div className="slabel"><b>Change equipment in the hall</b><span>The Gathering Hall's Small Item Box offers Change Equipment, and the other hunters see the change. Everyone in the hall needs it. Europe only.</span></div>
           <Toggle on={s.hallChangeEquipment ?? false} onToggle={() => onChange({ hallChangeEquipment: !(s.hallChangeEquipment ?? false) })} label="Change equipment in the hall" />
         </div>
