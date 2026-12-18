@@ -3,7 +3,7 @@
 // usage: mhfu --iso <image.iso> --exe <decrypted executable> [--trace] [--memstick <dir>]
 //             [--window] [--auto-dialogs] [--dump-frames <dir> [--dump-every N] [--dump-from S]] [--seconds S] [--quiet-overlays]
 //             [--input "<seconds>:<button>,..."] [--name <text>] [--software] [--renderer gl|vulkan] [--scale N] [--fullscreen]
-//             [--texture-filter auto|linear|nearest] [--smaa] [--texture-pack <folder> [--pack-mipmaps] [--anisotropy 1|2|4|8|16]] [--fps 30..180] [--hud-size 50-100] [--widescreen] [--true-weapon-values] [--fast-supply-box] [--fast-transitions] [--loadouts] [--hall-chat] [--hall-change-equipment] [--hall-felyne-meal]
+//             [--texture-filter auto|linear|nearest] [--smaa] [--texture-pack <folder> [--pack-mipmaps] [--anisotropy 1|2|4|8|16]] [--fps 30..180] [--hud-size 50-100] [--widescreen] [--true-weapon-values] [--fast-supply-box] [--fast-transitions] [--loadouts] [--weapon-tree] [--hall-chat] [--hall-change-equipment] [--hall-felyne-meal]
 //             [--sharpness-gauge] [--extract-wiki <file>]
 //             [--smithy-browse [--smithy-layout]]
 //             [--analog-camera [--analog-camera-turn-speed 50-200] [--analog-camera-tilt-speed 50-200]]
@@ -61,6 +61,7 @@
 #include "horn_songs.hpp"
 #include "sharpness.hpp"
 #include "loadouts.hpp"
+#include "weapon_tree.hpp"
 #include "psp_frontend.hpp"
 #include "shadow_textures.hpp"
 #endif
@@ -3520,6 +3521,7 @@ int main(int argc, char **argv) {
     bool fast_transitions = false; // --fast-transitions: no waiting between frames on the black and loading screens
     bool hall_chat = false; // --hall-chat: the players of a hall write to each other (T key), over the ad hoc server
     bool loadouts = false; // --loadouts: item sets and equipment set pages from an item box's menu (loadouts.hpp)
+    bool weapon_tree = false; // --weapon-tree: the smithy's Create Weapon opens a weapon tree (weapon_tree.hpp)
     bool fast_supply_box = false; // --fast-supply-box: the supply box takes the next button soon after a take-out
     bool hall_felyne_meal = false;       // --hall-felyne-meal: Triangle at a hall table opens the Felyne Kitchen's meals
     bool hall_change_equipment = false; // --hall-change-equipment: the hall's Small Item Box offers Change Equipment
@@ -3575,6 +3577,7 @@ int main(int argc, char **argv) {
         else if (a == "--fast-transitions") fast_transitions = true; // enhancement, off by default
         else if (a == "--hall-chat") hall_chat = true;               // enhancement, off by default
         else if (a == "--loadouts") loadouts = true;                 // enhancement, off by default
+        else if (a == "--weapon-tree") weapon_tree = true;           // enhancement, off by default
         else if (a == "--fast-supply-box") fast_supply_box = true; // enhancement, off by default
         else if (a == "--hall-change-equipment") hall_change_equipment = true; // research, off by default
         else if (a == "--hall-hub") hall_change_equipment = g_hall_hub = true; // research: a 5th player as a figurant
@@ -3976,6 +3979,14 @@ int main(int argc, char **argv) {
                                           "Gathering Halls for more than 4 hunters. Off: the normal halls. From the next hall you enter.",
                                           false, 1, 0, 1, 1, "",
                                           [&runtime, hub_room](int v) { runtime.set_adhoc_room(v ? hub_room : std::string()); }});
+            }
+            if (mhf::mhfu::weapon_tree_mapped()) {
+                mhf::mhfu::attach_weapon_tree(runtime, options.memstick_root / "MHForever" / "weapon-tree",
+                                              [] { return g_true_weapon_values.load(); }, weapon_tree);
+                frontend.add_game_option({"weaponTree", "Smithy: weapon tree",
+                                          "Create Weapon shows a class's weapons as a tree, each under the one it improves from.",
+                                          false, weapon_tree ? 1 : 0, 0, 1, 1, "",
+                                          [](int v) { mhf::mhfu::set_weapon_tree(v != 0); }});
             }
             if (mhf::mhfu::loadouts_mapped()) {
                 // The names the sets show come from the game's menu text in DATA.BIN, read when first needed.
