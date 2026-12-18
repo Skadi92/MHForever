@@ -173,6 +173,18 @@ void Adhocctl::drop_peer(const Mac &mac) {
     peers_.erase(std::remove_if(peers_.begin(), peers_.end(), [&](const Peer &p) { return p.mac == mac; }), peers_.end());
 }
 
+bool Adhocctl::send_chat(const std::string &message) {
+    if (link_ == nullptr || state_ != State::Connected || message.empty()) return false;
+    link_->request_chat(message.substr(0, kChatBytes));
+    return true;
+}
+
+std::vector<ChatMessage> Adhocctl::take_chat() {
+    std::vector<ChatMessage> out;
+    out.swap(chat_);
+    return out;
+}
+
 std::vector<Notification> Adhocctl::poll() {
     std::vector<Notification> out;
     out.swap(pending_);
@@ -234,7 +246,11 @@ std::vector<Notification> Adhocctl::poll() {
             }
             break;
         }
-        case LinkEvent::Kind::Chat: break;
+        case LinkEvent::Kind::Chat:
+            if (state_ != State::Connected) break;
+            if (chat_.size() >= kMaxChat) chat_.erase(chat_.begin()); // nobody reads them: keep the newest
+            chat_.push_back({e.nickname, e.message});
+            break;
         case LinkEvent::Kind::Error:
             discard_scan_ = false;
             // The server is gone. A group we were in is gone with it; a scan under way ends without results.
