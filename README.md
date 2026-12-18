@@ -6,6 +6,7 @@
 [![Release](https://img.shields.io/github/v/release/Mango77x/MHForever)](https://github.com/Mango77x/MHForever/releases)
 [![License: GPL-3.0-or-later](https://img.shields.io/github/license/Mango77x/MHForever)](LICENSE)
 [![Website](https://img.shields.io/badge/website-mango77x.github.io%2FMHForever--site-f2a541)](https://mango77x.github.io/MHForever-site/)
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-support-ff5e5b?logo=kofi&logoColor=white)](https://ko-fi.com/R5H02CETBS)
 
 **Classic Monster Hunter games on PC and Android: unofficial native ports through static recompilation.**
 
@@ -19,6 +20,8 @@ preview. Each game is a module of its own, and more games of the series are plan
 > a trademark of its owner and is used here only to describe which games the project works with.
 
 Discord: **https://discord.gg/6xrxY2buDf** (bring your own copy of the game; no piracy talk)
+
+Roadmap: **https://trello.com/b/SXqtYryY/mhforever-roadmap** (what is being worked on and what comes next)
 
 Bugs: [issues](https://github.com/Mango77x/MHForever/issues)
 
@@ -47,9 +50,9 @@ See the [Windows guides](https://github.com/Skadi92/mhfu-remake-tools/tree/hall-
 | Monster Hunter Freedom + Freedom DX | Europe, North America and Japan (original or English), patched with Freedom DX v1.8.6 | **Playable** |
 | **Monster Hunter Freedom 2** | Europe (`ULES00851`, v1.01), North America (`ULUS10266`, v1.01) | **Playable** |
 | **Monster Hunter Portable 3rd** | Japan and Asia (`ULJM05800`, v1.02), also with the English fan patch | **Playable** |
-| Monster Hunter 4 Ultimate (3DS) | Europe (`CTR-P-BFGP`) and North America (`CTR-P-BFGE`), v1.0 only (not the 1.1 update), a decrypted cartridge image (`.cci`) | **Preview**, offline |
+| Monster Hunter 4 Ultimate (3DS) | Europe (`CTR-P-BFGP`) and North America (`CTR-P-BFGE`), v1.0 or with the official 1.1 update, a decrypted cartridge image (`.cci`) | **Preview**, offline |
 | Monster Hunter 4G (3DS) | Japan (`CTR-P-BFGJ`, the Rev 1 cartridge), a decrypted cartridge image (`.cci`) | **Preview**, offline |
-| Other Monster Hunter games | PSP, later PS2 | Planned, see the [roadmap](docs/10-roadmap.md) |
+| Other Monster Hunter games | PSP, later PS2 | Planned, see the [roadmap](https://trello.com/b/SXqtYryY/mhforever-roadmap) |
 
 It is still early software: expect rough edges, and reports are welcome.
 
@@ -74,8 +77,8 @@ If you enjoy the project and would like to support its continued development, yo
   cameras, hold to gather, gathering indicators, a sharpness gauge, the hunting horn's songs, a fast supply box, true weapon
   values and more.
 - **Game wiki** (Freedom Unite): items, weapons, armor, monsters, drops and quests, read from your own copy.
-- **Online play** (Freedom Unite and Freedom) on the PSP ad hoc servers PPSSPP uses, with other copies of MHForever and
-  PPSSPP players, plus private rooms with a code and friends added by code.
+- **Online play** in every PSP game (Freedom, Freedom 2, Freedom Unite and Portable 3rd) on the PSP ad hoc servers PPSSPP
+  uses, with other copies of MHForever and PPSSPP players, plus private rooms with a code and friends added by code.
 - **Controllers** work out of the box (tested with a PS5 DualSense); keyboard and mouse too. Buttons can be changed in the
   launcher or the in-game menu (Esc).
 - **Windows and Linux** (64-bit), Steam Deck included: the Linux archive carries WebKitGTK, so the launcher opens on
@@ -92,7 +95,8 @@ install apps when Android asks. Then add your own `.iso` in the app. On a PC:
 1. Download MHForever from the [Releases](../../releases) page and unzip it anywhere (on Linux, see
    [BUILDING.md](BUILDING.md#running-on-linux) for what the launcher needs).
 2. Open `MHForever.exe` (Windows) or `MHForever` (Linux) and add **your own** plain `.iso` of the game (for
-   4 Ultimate or 4G, a decrypted `.cci` of your cartridge).
+   4 Ultimate or 4G, a decrypted `.cci` of your cartridge). To play 4 Ultimate with its 1.1 update, add the decrypted
+   update (`.cia`) from your own 3DS in Game settings, or a copy that already includes it.
 3. The launcher checks your copy and prepares everything from it on your PC. Press **Play**.
 
 Your saves live in `Documents\MHForever\saves` on Windows and `~/.local/share/MHForever/saves` on Linux, outside the
@@ -123,7 +127,7 @@ and merged by the maintainer. See [CONTRIBUTING.md](CONTRIBUTING.md).
 | [Runtime / HLE](docs/05-runtime-hle.md) | [Freedom Unite module](docs/06-mhfu-module.md) |
 | [Freedom module](docs/16-mhf1-module.md) | [Launcher, controllers, Steam Deck](docs/07-launcher-ux.md) |
 | [Multiplayer](docs/08-multiplayer.md) | [Private rooms and friends](docs/14-rooms-and-friends.md) |
-| [Roadmap](docs/10-roadmap.md) | [4 Ultimate (3DS)](docs/15-mh4u-plan.md) |
+| [Technical roadmap](docs/10-roadmap.md) | [4 Ultimate (3DS)](docs/15-mh4u-plan.md) |
 | [Game wiki](docs/17-wiki.md) | [Freedom 2 module](docs/18-mhf2-module.md) |
 | [Android](docs/19-android.md) | [Portable 3rd module](docs/20-mhp3-module.md) |
 | [Extended halls](docs/20-extended-halls.md) | [Mods](docs/21-mods.md) |

@@ -37,6 +37,7 @@ target_link_libraries(mhf_texture_pack PRIVATE mhf_xxhash)
 mhf_target_warnings(mhf_texture_pack)
 add_library(mhf_texture_images STATIC frontend/texture_images.cpp)
 target_include_directories(mhf_texture_images PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/frontend)
+target_include_directories(mhf_texture_images PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/runtime/include) # host_threads.hpp, a header alone
 target_link_libraries(mhf_texture_images PRIVATE mhf_basisu mhf_stb_image)
 mhf_target_warnings(mhf_texture_images)
 
@@ -52,7 +53,7 @@ if(MHF_WITH_SDL)
     if(MHF_VULKAN)
         include(${PROJECT_SOURCE_DIR}/cmake/vulkan_headers.cmake)
         if(TARGET mhf_vulkan_headers)
-            set(_mhf_frontend_vk frontend/vk_context.cpp frontend/vk_present.cpp)
+            set(_mhf_frontend_vk frontend/vk_backend.cpp frontend/vk_context.cpp frontend/vk_present.cpp)
         endif()
     endif()
     add_library(mhf_psp_frontend STATIC frontend/psp_frontend.cpp frontend/gl_backend.cpp frontend/dialog_overlay.cpp frontend/hall_chat.cpp
@@ -113,6 +114,13 @@ if(MHF_BUILD_TESTS)
     target_link_libraries(test_hle_io PRIVATE mhf_psp_runtime)
     mhf_target_warnings(test_hle_io)
     add_test(NAME psp_hle_io COMMAND test_hle_io)
+
+    # A draw's vertices worked out together are the ones the plain way gives.
+    add_executable(test_ge_vertices tests/test_ge_vertices.cpp)
+    target_include_directories(test_ge_vertices PRIVATE ${PROJECT_SOURCE_DIR}/tests/support ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(test_ge_vertices PRIVATE mhf_psp_runtime)
+    mhf_target_warnings(test_ge_vertices)
+    add_test(NAME psp_ge_vertices COMMAND test_ge_vertices)
 
     # Which overlay answers at an address, when overlays share memory.
     add_executable(test_overlays tests/test_overlays.cpp)

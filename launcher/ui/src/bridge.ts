@@ -20,6 +20,10 @@ export interface Game {
   hasBanner?: boolean; // a banner file for Home exists in the launcher's data folder
   bannerVersion?: number; // bumped when the banner changes, so the UI refetches it
   version: string;
+  // A 3DS game whose update this MHForever can run (absent otherwise): whether this copy has it ('added' by the player,
+  // 'included' in the copy itself) and the version it makes the game.
+  update?: 'none' | 'added' | 'included';
+  updateVersion?: string;
   isoPath: string;
   verification: Verification;
   supported: boolean;
@@ -39,6 +43,7 @@ export interface Settings {
   fps: number; // 30..180, a multiple of 30
   screenLayout?: string; // 3DS: where the two screens go ('top-corner', 'top', 'stacked', 'side', 'bottom-corner')
   cornerSize?: number; // 3DS: the small screen and the quest panels, in percent, 50..150 in steps of 10
+  renderScale?: number; // 3DS: what is drawn, times the console's size, 1..8; 0 as large as the display needs
   integerScale?: boolean; // 3DS: the screens at whole multiples of the console's size
   screenFilter?: 'smooth' | 'sharp'; // 3DS: how the screens are fitted to the window
   controlsHintSeen?: boolean; // 4U: the kick and target camera notice was shown once
@@ -355,6 +360,8 @@ type Native = {
   mhf_textFont(mode: 'choose' | 'default'): Promise<{ picked?: boolean; error?: string; state: State }>;
   // Freedom DX: asks for the FDXDAT folder of the player's download and copies it into the copy's saves.
   mhf_fdxData(): Promise<{ picked?: boolean; error?: string; state: State }>;
+  // The chosen 3DS copy's update: 'add' asks for its .cia and keeps a copy of it, 'remove' goes back to the game without it.
+  mhf_gameUpdate(mode: 'add' | 'remove'): Promise<{ picked?: boolean; error?: string; state: State }>;
   // The wiki of the chosen copy of a game: 'building' starts reading it from the copy (a 'wiki' event says when it is done).
   mhf_getWiki(gameId: string): Promise<WikiReply>;
   mhf_rebuildWiki(gameId: string): Promise<WikiReply>; // reads it again from the copy
@@ -388,7 +395,7 @@ function simulated(): Native {
     up: 'dpad_up', down: 'dpad_down', left: 'dpad_left', right: 'dpad_right', stick: 'left',
   };
   const state: State = {
-    version: '0.17.1-dev',
+    version: '0.18.0-dev',
     platform: 'browser',
     pseudonym: 'Hunter',
     nostrKey: Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, '0')).join(''),
@@ -467,7 +474,7 @@ function simulated(): Native {
           clearInterval(tick);
           // ?mock=3ds adds a 3DS cartridge instead, for working on what a 3DS copy shows.
           state.games = new URLSearchParams(location.search).get('mock') === '3ds'
-            ? [{ id: 'mh4u', title: '4 Ultimate', region: 'Europe', discId: 'CTR-P-BFGP', version: '1.0', isoPath: 'C:\\Games\\mh4u.cci', verification: 'verified', supported: true, platform: '3ds' }]
+            ? [{ id: 'mh4u', title: '4 Ultimate', region: 'Europe', discId: 'CTR-P-BFGP', version: '1.0', isoPath: 'C:\\Games\\mh4u.cci', verification: 'verified', supported: true, platform: '3ds', update: 'none', updateVersion: '1.1' }]
             : [{ id: 'mhfu', title: 'Freedom Unite', region: 'Europe', discId: 'ULES01213', version: '1.01', isoPath: 'C:\\Games\\' + file, verification: 'verified', supported: true }];
           emit({ type: 'verified', game: state.games[0] });
           emit({ type: 'state', state: copy() });
@@ -529,6 +536,13 @@ function simulated(): Native {
     async mhf_fdxData() {
       state.fdxData = true;
       return { picked: true, state: copy() };
+    },
+    async mhf_gameUpdate(mode) {
+      if (mode === 'add') await new Promise((done) => setTimeout(done, 2000)); // checked and prepared
+      for (const g of state.games) {
+        if (g.update) Object.assign(g, mode === 'add' ? { update: 'added', version: '1.1' } : { update: 'none', version: '1.0' });
+      }
+      return { picked: mode === 'add', state: copy() };
     },
     async mhf_textFont(mode) {
       if (mode === 'choose') {

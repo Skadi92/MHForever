@@ -353,7 +353,8 @@ one ubershader (texture functions, fog, alpha test, depth range) and fixed-funct
   without a partner follow the camera, and a camera that moved too much is a
   cut. Each in-between picture moves each draw's triangles with its transforms blended to that moment and clips and
   places them as the GE does, so the ground cannot tear; animated (skinned) models blend each point between its two
-  flips. 3D batches with sprites or lines, and every batch with `MHF_INTERP_V1=1`, use the first design: they are placed again from the world
+  flips, in the model or, when the model's own transform turned more than 90 degrees in one flip, in the world (a hunter
+  who stops and runs back is turned about in one frame while the animation starts facing the other way). 3D batches with sprites or lines, and every batch with `MHF_INTERP_V1=1`, use the first design: they are placed again from the world
   position of every vertex (the GE keeps it, `Vertex::world`) through a camera interpolated between the previous flip's
   view/projection and this one's; vertices that were drawn in the previous flip too (same guest address and same
   drawing command, so a repeated model is told apart) are first moved back toward where they were, so objects that move
@@ -391,7 +392,7 @@ one ubershader (texture functions, fog, alpha test, depth range) and fixed-funct
   Limits: the cost of an in-between picture grows with the geometry of the scene, so 180 fps is not sustained in the
   heaviest areas (or with projected shadows on); the output has no vsync yet, so a monitor whose refresh differs from the target may show uneven
   pacing or tearing.
-- *Widescreen* (enhancement, off by default; `--widescreen`, the Video tab changes it while playing; 2026-11-11): in a window wider than 480:272 the game draws its 3D at the window's shape (up to 32:9; the camera hooks in `06-mhfu-module.md` §9) and a picture with 3D in it is stretched to the window. 2D drawn over such a picture is narrowed by as much, so it keeps its shape: the quest HUD toward the edge it sits at (the clock's layer to the left, the minimap and the item panel to the right, as `size_hud` places them), everything else toward the middle; what covers the whole screen (fades, backgrounds) is stretched with the picture. A narrowed draw is filtered and its texture coordinates pulled in by half a texel, as a sized HUD piece. A screen without 3D (menus, movies, loading) is shown at 480:272. The hunting horn's songs are drawn over the stretched picture, by the HUD at the left edge (top middle and the player's own spot stay around the middle). The in-game menu and the system dialogs keep 480:272. A window no wider than 480:272 and the software renderer change nothing. Name tags over hunters are 2D the game places where the head is (a weapon icon and a draw per letter): a small piece whose bottom sits on the top of a skinned 3D draw (a head or hood) is narrowed toward that draw's middle instead, and the other pieces of the same tag take the same anchor, so the tag stays over the head wherever the hunter is on screen. Debugging: `MHF_WINDOW_SIZE=2560x1080` opens the window at that size and `MHF_WINDOW_HIDDEN=1` keeps it hidden (with `MHF_GL_DUMP`, wide pictures can be checked without a wide screen).
+- *Widescreen* (enhancement, off by default; `--widescreen`, the Video tab changes it while playing; 2026-11-11): in a window wider than 480:272 the game draws its 3D at the window's shape (up to 32:9; the camera hooks in `06-mhfu-module.md` §9) and a picture with 3D in it is stretched to the window. 2D drawn over such a picture is narrowed by as much, so it keeps its shape: the quest HUD toward the edge it sits at (the clock's layer to the left, the minimap and the item panel to the right, as `size_hud` places them), everything else toward the middle; what covers the whole screen (fades, backgrounds) is stretched with the picture. A narrowed draw is filtered and its texture coordinates pulled in by half a texel, as a sized HUD piece. A screen without 3D (menus, movies, loading) is shown at 480:272. The hunting horn's songs are drawn over the stretched picture, by the HUD at the left edge (top middle and the player's own spot stay around the middle). The in-game menu and the system dialogs keep 480:272. A window no wider than 480:272 and the software renderer change nothing. Name tags over hunters are 2D the game places where the head is (a weapon icon and a draw per letter): a small piece whose bottom sits on the top of a skinned 3D draw (a head or hood) is narrowed toward that draw's middle instead, and the other pieces of the same tag take the same anchor, so the tag stays over the head wherever the hunter is on screen. In a quest the names come another way, without the weapon icon (2026-12-17): Freedom 2 and Freedom Unite draw them letter by letter (8x14 each) in the clock's layer, after the name plates; Portable 3rd draws them all in one go in the layer before its HUD's. They are told apart by that size and place (`quest_tag_letter`, `each_quest_name`) and each is narrowed toward its own middle, so a name stays with its hunter also far away or behind a hill; the HUD size does not touch them either. Before, they counted as a part of the HUD and moved toward the left edge (wide window) or the top left corner (HUD size under 100 %), far from their hunter. Debugging: `MHF_WINDOW_SIZE=2560x1080` opens the window at that size and `MHF_WINDOW_HIDDEN=1` keeps it hidden (with `MHF_GL_DUMP`, wide pictures can be checked without a wide screen).
 - *Projected shadows* (enhancement, off by default; `--projected-shadows` or `MHF_SHADOW=1` turns them on): the hunter,
   the monsters and, with Whole map shadows, the scenery cast shadows from the game's own light, and sides turned away from
   it go dark. The Video tab of the in-game menu turns them on and off and sets Whole map shadows (`--no-whole-map-shadows`),
@@ -420,18 +421,34 @@ interpolation, HD texture packs, SMAA, the in-game menu, the frame pacing measur
   made again for OpenGL (`[frontend] no Vulkan: using OpenGL`), which falls back to the software renderer as before.
 - *Presentation* (`frontend/vk_present.*`): pictures are letterboxed into the swapchain's image as OpenGL does. As in
   OpenGL, the emulated vblank paces and the swap never waits: `MAILBOX`, else `IMMEDIATE`, else `FIFO` (the only mode
-  every driver has). A resized window gets a new swapchain. In this first step the software renderer draws and Vulkan
-  shows its 480x272 picture (with the in-game menu and the dialogs blended in, as the software path does), with nearest
-  filtering, as the 2D renderer of SDL did; the GE's drawing comes next.
+  every driver has). A resized window gets a new swapchain. The device and the swapchain are made on the main thread
+  when the window opens, so that a failure can still fall back to OpenGL; the renderer then uses them on the GE thread.
+  Until the renderer below draws all of the GE's core, the software renderer draws by default and Vulkan shows its
+  480x272 picture (with the in-game menu and the dialogs blended in, as the software path does), with nearest
+  filtering, as the 2D renderer of SDL did.
+- *The GE's core drawing* (`frontend/vk_backend.*`, 2026-12-11; built in steps, used only with `MHF_VK_DRAW=1` until
+  it is complete): the OpenGL renderer's model, ported. Every framebuffer drawn to is a color image at `--scale N`, up
+  to 48, the least recently used dropped; primitives are batched by draw state into one ubershader
+  (`vk_shaders/draw.*`: texture function, fog) and pipelines keyed by the color mask (the rest is dynamic state or push
+  constants). Textures and palettes are decoded on the CPU and cached by parameters, their content checked once per flip
+  and after each palette load. A framebuffer the GE has drawn is shown from its render target, any other (movies,
+  loading screens) from guest memory. Render targets stay in the `GENERAL` layout with full barriers between passes:
+  simple, and cheap on the GPUs measured so far, to be refined where measurements show it. Not yet: blending, write
+  masks, depth, the alpha test and the scissor (the next step), then block transfers, render to texture, the screen
+  copy games read and the dialogs and the menu over the picture. Debugging: `MHF_VK_DUMP=<dir>` (+
+  `MHF_VK_DUMP_EVERY=n`) writes the pictures shown as PPM, like `MHF_GL_DUMP`; `MHF_VK_READBACK=1` copies drawn targets
+  back into VRAM after every list, for tests.
 - *Shaders*: GLSL in `frontend/vk_shaders/`, compiled to SPIR-V by `frontend/vk_shaders/generate.py` (glslangValidator)
   into `frontend/vk_shaders.inc`, which is checked in, so the build needs no shader compiler. The file records the
   SHA-256 of every source and the glslang version: `psp_vk_shaders` fails when a source changed without running the
   script, and with the same glslang version it also compiles them again and compares the SPIR-V word for word.
 - Tests (label `vulkan`; lavapipe in CI, skipped without Vulkan): `psp_vk_present` shows a picture through the swapchain
   of a hidden window and reads it back pixel for pixel, also letterboxed after the window is resized;
-  `homebrew_getest_vulkan` runs the GE test with its pictures shown through Vulkan; `homebrew_getest_vulkan_fallback` (no loader), `homebrew_getest_vulkan_no_driver` (a loader
-  without a driver) and `homebrew_getest_vulkan_no_device` (`MHF_VULKAN_DEVICE` names no device, so the window made for
-  Vulkan is made again) must fall back to OpenGL.
+  `homebrew_getest_vulkan` runs the GE test with its pictures shown through Vulkan, and `homebrew_getest_vulkan_draw`
+  through the Vulkan renderer (`MHF_VK_DRAW=1`, `MHF_VK_READBACK=1`), where for now the blending and the block transfer
+  checks must fail and all others pass; `homebrew_getest_vulkan_fallback` (no loader),
+  `homebrew_getest_vulkan_no_driver` (a loader without a driver) and `homebrew_getest_vulkan_no_device`
+  (`MHF_VULKAN_DEVICE` names no device, so the window made for Vulkan is made again) must fall back to OpenGL.
 
 Remaining components for a fuller hardware backend (Vulkan or extending this one):
 1. **List interpreter**: walks the list, keeps GE state (~256 registers), detects draw calls.

@@ -9,8 +9,9 @@
 #include "host/sdl_host.hpp"
 #include "overlay/menu.hpp"
 #if defined(MHF_HAS_VULKAN)
-#include "vk_present.hpp"
+#include "vk_backend.hpp"
 #endif
+#include "mhf/psp/host_threads.hpp"
 #include "mhf/psp/dialog.hpp"
 #include "mhf/psp/host.hpp"
 
@@ -140,16 +141,22 @@ struct Frontend::Impl {
     std::string title;
     LiveSettings live; // what the menu changes while the game runs
     std::string capture_settings, capture_copy_note;
+    bool capture_copied_csv = false; // the note is about the diagnostics, not the results
+    std::uint64_t last_poll_us = 0;
     std::optional<FramePacingReport> last_capture, previous_capture;
     bool capture_too_short{};
     bool open{};
     bool gpu{};
     bool vulkan{}; // the GPU renderer is Vulkan's (set_renderer), not OpenGL's
 #if defined(MHF_HAS_VULKAN)
-    // Vulkan's device and window (issue #216): for now they show the software renderer's picture.
+    // Vulkan's device and window (issue #216): for now they show the software renderer's picture; with MHF_VK_DRAW=1
+    // the Vulkan renderer, which is being built in steps, draws into them on the GE thread instead.
     std::unique_ptr<vk::Context> vk_context;
     std::unique_ptr<vk::Presenter> vk_presenter;
     bool vk_failed_logged{};
+    // The window's size in pixels (width << 32 | height) for the presenter, which may ask from the GE thread: SDL wants
+    // its window asked about from this one, so the poll keeps it up to date.
+    std::atomic<std::uint64_t> vk_window_pixels{};
 #endif
     int render_scale{4};
     TextureFilter texture_filter{TextureFilter::Auto};
@@ -239,6 +246,7 @@ struct Frontend::Impl {
     std::filesystem::path font_directory;
 
     void dialog_worker() {
+        use_cores(Cores::Any);
         for (;;) {
             DialogView view;
             std::optional<overlay::MenuView> menu_view;
@@ -440,8 +448,15 @@ bool start_vulkan(Frontend::Impl &impl) {
     };
     impl.vk_context = vk::Context::create(hooks);
     if (impl.vk_context) {
-        host::SdlHost *host = &impl.host;
-        impl.vk_presenter = vk::Presenter::create(*impl.vk_context, [host](int &w, int &h) { host->window_pixel_size(w, h); });
+        int width = 0, height = 0;
+        impl.host.window_pixel_size(width, height);
+        impl.vk_window_pixels.store(static_cast<std::uint64_t>(static_cast<std::uint32_t>(width)) << 32u | static_cast<std::uint32_t>(height));
+        std::atomic<std::uint64_t> *pixels = &impl.vk_window_pixels;
+        impl.vk_presenter = vk::Presenter::create(*impl.vk_context, [pixels](int &w, int &h) {
+            const std::uint64_t size = pixels->load(std::memory_order_relaxed);
+            w = static_cast<int>(size >> 32u);
+            h = static_cast<int>(size & 0xFFFFFFFFu);
+        });
     }
     if (impl.vk_presenter) return true;
     impl.vk_context.reset();
@@ -1232,7 +1247,7 @@ overlay::MenuView menu_main(const Frontend::Impl &impl) {
     quit.danger = true;
 #if defined(__ANDROID__)
     overlay::MenuItem touch = menu_item(Kind::Button, kTouchEdit, "Edit touch controls");
-    touch.detail = "Move and resize the on-screen buttons.";
+    touch.detail = "Move, resize, lock and add on-screen buttons.";
     overlay::MenuTab game{"Game", {resume, quit, touch}, v.subtitle};
 #else
     overlay::MenuTab game{"Game", {resume, quit}, v.subtitle};
@@ -1364,11 +1379,15 @@ overlay::MenuView menu_main(const Frontend::Impl &impl) {
         measure.detail = "Play for 10 seconds, then return here for results.";
         video.items.push_back(measure);
         if (impl.last_capture) {
-            video.items.push_back(menu_item(Kind::Button, kCopyFramePacing, "Copy results"));
+            // What came of it goes on the button itself: a row after the last one can be out of sight.
+            const bool copied = !impl.capture_copy_note.empty();
+            auto results = menu_item(Kind::Button, kCopyFramePacing, "Copy results");
+            results.detail = copied && !impl.capture_copied_csv ? impl.capture_copy_note : "Copies the summary as text.";
+            video.items.push_back(std::move(results));
             auto csv = menu_item(Kind::Button, kCopyFramePacingCsv, "Copy diagnostics as CSV");
-            csv.detail = "Includes interpolation decisions, swap rates and host timings.";
+            csv.detail = copied && impl.capture_copied_csv ? impl.capture_copy_note
+                                                           : "Includes interpolation decisions, swap rates and host timings.";
             video.items.push_back(std::move(csv));
-            if (!impl.capture_copy_note.empty()) video.items.push_back(menu_item(Kind::Info, 0, impl.capture_copy_note));
         }
     }
     overlay::MenuTab controls{"Controls", {menu_item(Kind::Heading, 0, "Keyboard")}, "Select an action, then press the new key or button."};
@@ -1791,6 +1810,7 @@ bool menu_handle(Frontend::Impl &impl, Runtime &rt, const overlay::Menu::Event &
             std::string report = "MHForever frame pacing\n";
             if (impl.previous_capture) report += "Previous: " + impl.previous_capture->summary() + "\n";
             report += "Latest: " + impl.last_capture->summary();
+            impl.capture_copied_csv = false;
             impl.capture_copy_note = impl.host.set_clipboard_text(report) ? "Copied." : "Clipboard unavailable.";
             refresh_menu(impl);
             return true;
@@ -1805,6 +1825,7 @@ bool menu_handle(Frontend::Impl &impl, Runtime &rt, const overlay::Menu::Event &
                 impl.previous_capture->write_csv_row(report, "previous", MHF_PACING_VERSION, MHF_PACING_REVISION);
             }
             impl.last_capture->write_csv_row(report, "latest", MHF_PACING_VERSION, MHF_PACING_REVISION);
+            impl.capture_copied_csv = true;
             impl.capture_copy_note = impl.host.set_clipboard_text(report.str()) ? "Diagnostics copied." : "Clipboard unavailable.";
             refresh_menu(impl);
             return true;
@@ -2516,6 +2537,20 @@ void Frontend::attach(Runtime &rt, std::function<void()> extra) {
         const std::u8string folder = (rt.options().font_directory / "hd-text").u8string();
         impl->live.builtin_textures_folder.assign(folder.begin(), folder.end());
     }
+#if defined(MHF_HAS_VULKAN)
+    // Until the Vulkan renderer draws all of the GE's core (issue #216), it is used only when asked for, by tests and
+    // for development: MHF_VK_DRAW=1.
+    const char *vk_draw = std::getenv("MHF_VK_DRAW");
+    if (impl->gpu && impl->open && impl->vulkan && vk_draw != nullptr && vk_draw[0] == '1') {
+        set_gpu_backend_factory(rt, [impl, runtime]() -> std::unique_ptr<gpu::Backend> {
+            auto backend = make_vulkan_backend(*impl->vk_context, impl->vk_presenter.get(), impl->render_scale, runtime->memory(),
+                                               impl->texture_filter, &impl->live);
+            if (!backend) std::fprintf(stderr, "[frontend] the Vulkan renderer could not start: using the software renderer\n");
+            impl->gpu_state = backend ? 1 : 2;
+            return backend;
+        });
+    } else
+#endif
     if (impl->gpu && impl->open && impl->vulkan) {
         impl->gpu_state = 2; // the software renderer draws, Vulkan shows its picture (issue #216: the GE's drawing follows)
     } else if (impl->gpu && impl->open) {
@@ -2531,6 +2566,12 @@ void Frontend::attach(Runtime &rt, std::function<void()> extra) {
         impl->gpu_state = 2;
     }
     rt.kernel_host_poll([impl, runtime, extra]() {
+        // The scheduler comes by each time a thread of the game waits, some forty times a frame: reading the events and
+        // the controller that often only takes time from the game.
+        constexpr std::uint64_t kPollEveryUs = 2000;
+        const std::uint64_t poll_time = runtime->now_us();
+        if (impl->last_poll_us != 0 && poll_time - impl->last_poll_us < kPollEveryUs) return;
+        impl->last_poll_us = poll_time;
         if (impl->open) {
             if (!impl->host.poll()) {
                 runtime->exit_program_from_host(0);
@@ -2542,7 +2583,14 @@ void Frontend::attach(Runtime &rt, std::function<void()> extra) {
                 float aspect = 0.0f;
                 int pixel_w = 0, pixel_h = 0;
                 impl->host.window_pixel_size(pixel_w, pixel_h);
-                if (impl->live.widescreen.load(std::memory_order_relaxed) && impl->gpu_state == 1 && pixel_w > 0 && pixel_h > 0) {
+#if defined(MHF_HAS_VULKAN)
+                impl->vk_window_pixels.store(static_cast<std::uint64_t>(static_cast<std::uint32_t>(pixel_w)) << 32u |
+                                                 static_cast<std::uint32_t>(pixel_h),
+                                             std::memory_order_relaxed);
+#endif
+                // The Vulkan renderer (MHF_VK_DRAW=1, issue #216) does not stretch it yet.
+                if (impl->live.widescreen.load(std::memory_order_relaxed) && impl->gpu_state == 1 && !impl->vulkan && pixel_w > 0 &&
+                    pixel_h > 0) {
                     const float window = static_cast<float>(pixel_w) / static_cast<float>(pixel_h);
                     if (window > 480.0f / 272.0f * 1.01f) aspect = std::min(window, 32.0f / 9.0f);
                 }

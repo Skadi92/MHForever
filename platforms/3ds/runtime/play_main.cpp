@@ -1,15 +1,19 @@
 // mhf_3ds_play: a title's recompiled code in a window, for developers (docs/15-mh4u-plan.md, M3).
 //
-//   mhf_3ds_play <image> --code <library> [--data <folder>] [--scale <n>] [--render <n>] [--software] [--layout <name>]
-//                [--script <file>] [--hidden --frames <n> [--paced] [--press-a <frames>] [--dump <folder> [--every <frames>]]
+//   mhf_3ds_play <image> --code <library> [--update <file>] [--data <folder>] [--scale <n>] [--render <n>]
+//                [--software] [--layout <name>] [--script <file>]
+//                [--hidden --frames <n> [--paced] [--press-a <frames>] [--dump <folder> [--every <frames>]]
 //                [--wav <file>] [--window-dump <file>]]
+//
+// --update plays the game with its update (the decrypted .cia), whose recompiled code <library> has to be.
 //
 // Both screens as --layout says (screen_layout.hpp: stacked, top-corner, top, bottom-corner, side; F9 the next one, F10
 // moves the small screen to the next corner), with a controller or the keyboard (arrows the D-pad, WASD the circle pad,
 // L A, K B, I X, J Y, Q and E the shoulders, Enter Start), and the mouse as the touch screen wherever it is shown.
 // --script plays an input script (read_script below). Runs no faster than the console; a GPU in software
 // may make it slower. --scale sizes the window and --render what is drawn, both times the 3DS's size; what is drawn is
-// by default as large as the display needs for the top screen to fill it (in a hidden run, the window's size).
+// by default as large as the display needs for the top screen to fill it (in a hidden run, the window's size), and the
+// in-game menu changes it while playing.
 // --fullscreen starts in borderless fullscreen (F11 toggles it); --corner-size <percent> sizes the small screen of the
 // corner layouts and the quest HUD's panels (100 by default). --integer-scale shows the screens at whole multiples of
 // the 3DS's size and draws at the main screen's multiple on the display, so that fullscreen is pixel for pixel;
@@ -24,8 +28,8 @@
 // ahead of the device, --dump writes both screens as PPM, --window-dump the window as shown at the last frame, and
 // --press-a holds A for 10 frames every so many.
 //
-// Monster Hunter 4 Ultimate (European and North American 1.0) and 4G (Japan), games/mh4u: --widescreen <w:h> (16:9, 21:9...) widens the view; --fps <n>
-// above 60 refreshes the screens and the game that often; --filters-off <list> leaves out screen filters (bloom, dof,
+// Monster Hunter 4 Ultimate (European and North American, 1.0 and 1.1) and 4G (Japan), games/mh4u:
+// --widescreen <w:h> (16:9, 21:9...) widens the view; --fps <n> above 60 refreshes the screens and the game that often; --filters-off <list> leaves out screen filters (bloom, dof,
 // motion_blur, radial_blur, haze); --dither and --stereo keep the dither pattern and the second eye's picture, which
 // are off; --no-quest-hud keeps the whole touch screen while hunting; --mouse-camera <n> sets how far the mouse moves in
 // a frame, right button held, to turn the camera at full speed (12). F kicks, T works the target camera (the left and
@@ -60,6 +64,7 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -189,6 +194,7 @@ void write_wav(const std::string& path, const std::vector<std::int16_t>& samples
 int main(int argc, char** argv) {
     std::string image_path;
     std::string code_path;
+    std::string update_path; // --update: the game's update
     std::string data_path;
     int scale = 2;
     int render = 0;
@@ -227,6 +233,8 @@ int main(int argc, char** argv) {
         const std::string arg = argv[i];
         if (arg == "--code" && i + 1 < argc) {
             code_path = argv[++i];
+        } else if (arg == "--update" && i + 1 < argc) {
+            update_path = argv[++i];
         } else if (arg == "--data" && i + 1 < argc) {
             data_path = argv[++i];
         } else if (arg == "--scale" && i + 1 < argc) {
@@ -319,18 +327,21 @@ int main(int argc, char** argv) {
     }
     paced = !hidden || paced_asked;
     if (image_path.empty() || code_path.empty()) {
-        std::fprintf(stderr, "usage: mhf_3ds_play <image> --code <library> [--data <folder>] [--scale <n>]\n");
+        std::fprintf(stderr, "usage: mhf_3ds_play <image> --code <library> [--update <file>] [--data <folder>] [--scale <n>]\n");
         return 2;
     }
     try {
         mhf::ctr::CtrImage image{image_path};
+        std::optional<mhf::ctr::CtrImage> update;
+        if (!update_path.empty()) update.emplace(update_path);
         auto code = mhf::ctr::CodeLibrary::open(code_path);
-        mhf::ctr::Process process{image, code, data_path};
+        mhf::ctr::Process process{image, code, data_path, update ? &*update : nullptr};
         std::printf("%u of %u functions differ from the executable\n", code.check(process.memory()), code.function_count());
 
         mhf::host::HostOptions options;
         options.title = "MHForever - 3DS runtime";
-        const mhf::mh4u::Addresses* mh4u_at = mhf::mh4u::addresses_for(image.program_id()); // the releases games/mh4u knows
+        const mhf::mh4u::Addresses* mh4u_at = mhf::mh4u::addresses_for(
+            image.program_id(), (update ? *update : image).exheader().text.size); // the releases games/mh4u knows
         const bool is_mh4u = mh4u_at != nullptr;
         if (!is_mh4u) top_aspect = mhf::ctr::kTopAspect;
         if (top_aspect != mhf::ctr::kTopAspect) mhf::mh4u::Widescreen::install(code, process.memory(), process.pica(), top_aspect, *mh4u_at);
@@ -353,12 +364,14 @@ int main(int argc, char** argv) {
         host.set_keymap(keymap);
         host.set_padmap(padmap);
         if (fullscreen && !hidden) host.toggle_fullscreen();
-        // What is drawn, unless --render says: enough for the top screen to fill the display the window is on, so that
-        // fullscreen is as sharp as the window (a smaller window shows the picture scaled down), never less than --scale.
+        // What is drawn, unless --render or the in-game menu says: enough for the top screen to fill the display the
+        // window is on, so that fullscreen is as sharp as the window (a smaller window shows the picture scaled down),
+        // never less than --scale.
         // With --integer-scale, the multiple the layout shows its main screen at on the display: fullscreen then shows
         // what is drawn pixel for pixel.
-        int render_scale = render != 0 ? render : scale;
-        if (render == 0 && !hidden && !software) {
+        const auto drawn_scale = [&] {
+            int render_scale = render != 0 ? render : scale;
+            if (render != 0 || hidden) return render_scale;
             if (const SDL_DisplayID display = SDL_GetDisplayForWindow(static_cast<SDL_Window*>(host.window_handle())); display != 0) {
                 if (const SDL_DisplayMode* mode = SDL_GetDesktopDisplayMode(display)) {
                     const float density = mode->pixel_density > 0 ? mode->pixel_density : 1.0f;
@@ -373,8 +386,10 @@ int main(int argc, char** argv) {
                     }
                 }
             }
-            std::printf("drawing at %dx the 3DS's size\n", render_scale);
-        }
+            return render_scale;
+        };
+        int render_scale = drawn_scale();
+        if (!software) std::printf("drawing at %dx the 3DS's size%s\n", render_scale, render == 0 ? " (automatic)" : "");
 
         std::unique_ptr<mhf::ctr::PicaGl> gl;
         if (!software) {
@@ -615,7 +630,8 @@ int main(int argc, char** argv) {
         bool input_latched = false; // the menu just closed: the game sees no buttons until those held are let go
         // MHF_MENU_SHOT="<frame>,<file>[,<keys>]" opens the menu at that frame (a hidden run too), presses the keys (u d l r
         // arrows, a Enter, b Esc, n and p the next and previous section), writes the window to the PPM file and ends, so that
-        // the menu can be checked without anyone at the window (developers).
+        // the menu can be checked without anyone at the window (developers). When the keys close the menu, the window is
+        // written 60 frames later: the game as it goes on with what they changed.
         std::uint64_t shot_frame = 0;
         std::string shot_file;
         std::string shot_keys;
@@ -660,12 +676,22 @@ int main(int argc, char** argv) {
                     menu_changed_volume = true;
                 }
                 if (menu_settings.layout != before.layout || menu_settings.corner_size != before.corner_size ||
-                    menu_settings.integer_scale != before.integer_scale || menu_settings.sharp != before.sharp) {
+                    menu_settings.integer_scale != before.integer_scale || menu_settings.sharp != before.sharp ||
+                    menu_settings.render != before.render) {
                     layout = menu_settings.layout;
                     corner_size = menu_settings.corner_size;
                     integer_scale = menu_settings.integer_scale;
                     sharp = menu_settings.sharp;
-                    if (gl != nullptr) gl->set_screen_filter(sharp);
+                    if (menu_settings.render != before.render) render = menu_settings.render;
+                    if (gl != nullptr) {
+                        gl->set_screen_filter(sharp);
+                        if (const int now = drawn_scale(); now != render_scale) {
+                            render_scale = now;
+                            gl->set_scale(render_scale);
+                            std::printf("drawing at %dx the 3DS's size%s\n", render_scale, render == 0 ? " (automatic)" : "");
+                            std::fflush(stdout);
+                        }
+                    }
                     menu_changed_screens = true;
                 }
                 if (outcome == mhf::ctr::PlayMenu::Outcome::Quit) quit = true;
@@ -684,6 +710,7 @@ int main(int argc, char** argv) {
                     menu_settings.layout = layout;
                     menu_settings.corner_size = std::clamp(corner_size, 50, 150);
                     menu_settings.integer_scale = integer_scale;
+                    menu_settings.render = render;
                     menu_settings.sharp = sharp;
                     menu_settings.volume = volume;
                     menu_settings.fullscreen = host.window_rect().fullscreen;
@@ -967,7 +994,7 @@ int main(int argc, char** argv) {
                     if (!window_dump.empty() && frames != 0 && frame_number + 1 >= frames) {
                         gl->dump_window(window_dump);
                     }
-                    if (shot_stage == 2) {
+                    if (shot_stage == 2 && (menu.is_open() || frame_number >= shot_frame + 60)) {
                         gl->dump_window(shot_file);
                         shot_stage = 3;
                         quit = true;
@@ -990,6 +1017,7 @@ int main(int argc, char** argv) {
             if (menu_changed_screens) {
                 out << "option.screenLayout=" << mhf::ctr::layout_name(layout) << "\n";
                 out << "option.cornerSize=" << corner_size << "\n";
+                out << "option.renderScale=" << render << "\n";
                 out << "option.integerScale=" << (integer_scale ? "true" : "false") << "\n";
                 out << "option.screenFilter=" << (sharp ? "sharp" : "smooth") << "\n";
             }
