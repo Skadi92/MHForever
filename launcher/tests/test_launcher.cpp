@@ -8,6 +8,7 @@
 #include "install/installer.hpp"
 #include "json.hpp"
 #include "launcher.hpp"
+#include "mods/zip.hpp"
 #include "param_sfo.hpp"
 #include "platform.hpp"
 #include "updater.hpp"
@@ -1145,6 +1146,46 @@ int main(int argc, char **argv) {
     // Texture packs: the review finds the pack inside the chosen folder and the ini each release uses; it is used where it
     // is or copied into the data folder (the copy before kept as a backup); removing the copy deletes it, and a pack
     // used where it is is only forgotten.
+    { // Mods: a .zip is added, switched, ordered and removed, for its release only (core/tests/test_mods.cpp has the rest).
+        const fs::path base = fs::temp_directory_path() / "mhf-launcher-mods";
+        fs::remove_all(base);
+        fs::create_directories(base);
+        // A .zip of one stored file, mod.json.
+        const auto make = [&](const std::string &id, const std::string &to) {
+            const std::string text = R"({"format":1,"id":")" + id + R"(","name":"Mod )" + id + R"(","games":["ULES01213"],"patches":[{"file":7,"offset":0,"from":"00","to":")" + to + "\"}]}";
+            const auto le = [](std::uint32_t v, int n) { std::string s; for (int i = 0; i < n; ++i) s.push_back(static_cast<char>(v >> (8 * i))); return s; };
+            const auto *bytes = reinterpret_cast<const std::uint8_t *>(text.data());
+            const auto size = static_cast<std::uint32_t>(text.size());
+            const std::string common = le(20, 2) + le(0, 8) + le(mhf::mods::crc32(bytes, text.size()), 4) + le(size, 4) + le(size, 4) + le(8, 2) + le(0, 2);
+            const std::string local = le(0x04034B50u, 4) + common + "mod.json" + text;
+            const std::string central = le(0x02014B50u, 4) + le(20, 2) + common + le(0, 14) + "mod.json";
+            const fs::path file = base / (id + ".zip");
+            std::ofstream(file, std::ios::binary) << local << central << le(0x06054B50u, 4) << le(0, 4) << le(1, 2) << le(1, 2)
+                << le(static_cast<std::uint32_t>(central.size()), 4) << le(static_cast<std::uint32_t>(local.size()), 4) << le(0, 2);
+            return file;
+        };
+        const std::string eu = "ULES01213";
+        std::string name;
+        const auto ids = [&] {
+            std::string out;
+            const auto saved = Json::parse([&] { std::ifstream in(base / "data" / "launcher.json"); return std::string(std::istreambuf_iterator<char>(in), {}); }());
+            for (const auto &m : (*saved)["gameSettings"][eu]["mods"].as_array()) out += m["id"].as_string() + (m["enabled"].as_bool() ? "+ " : "- ");
+            return out;
+        };
+        Launcher l(base / "app", base / "data", base / "saves");
+        CHECK(l.add_mod(eu, make("one", "01"), name).empty() && name == "Mod one");
+        CHECK(l.add_mod(eu, make("two", "02"), name).empty());
+        CHECK(ids() == "one+ two+ ");
+        CHECK(!l.add_mod("ULUS10391", make("one", "01"), name).empty()); // another release's
+        CHECK(!l.add_mod("ULES00318", make("one", "01"), name).empty()); // another game
+        CHECK(!l.add_mod(eu, base / "none.zip", name).empty());
+        CHECK(l.set_mod_enabled(eu, "one", false).empty() && l.move_mod_up(eu, "two").empty());
+        CHECK(ids() == "two+ one- ");
+        CHECK(l.add_mod(eu, make("one", "03"), name).empty() && ids() == "two+ one- "); // updated: its place and switch stay
+        CHECK(!l.remove_mod(eu, "../../saves").empty() && !l.set_mod_enabled(eu, "three", true).empty());
+        CHECK(l.remove_mod(eu, "two").empty() && ids() == "one- " && !fs::exists(base / "data" / "mods" / eu / "two"));
+        fs::remove_all(base);
+    }
     {
         const fs::path base = dir / "texturepack";
         fs::remove_all(base);

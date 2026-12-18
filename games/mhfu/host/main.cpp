@@ -5,6 +5,7 @@
 //             [--input "<seconds>:<button>,..."] [--name <text>] [--software] [--renderer gl|vulkan] [--scale N] [--fullscreen]
 //             [--texture-filter auto|linear|nearest] [--smaa] [--texture-pack <folder> [--pack-mipmaps] [--anisotropy 1|2|4|8|16]] [--fps 30..180] [--hud-size 50-100] [--widescreen] [--true-weapon-values] [--fast-supply-box] [--fast-transitions] [--loadouts] [--weapon-tree] [--hall-chat] [--hall-change-equipment] [--hall-felyne-meal]
 //             [--sharpness-gauge] [--extract-wiki <file>]
+//             [--mod <folder>]... [--mods-report <file>] [--extract-files <folder> [--files 12,40-52]]
 //             [--smithy-browse [--smithy-layout]]
 //             [--analog-camera [--analog-camera-turn-speed 50-200] [--analog-camera-tilt-speed 50-200]]
 //             [--mouse-camera [--mouse-camera-speed 25-300]]
@@ -22,6 +23,7 @@
 #include "gathering.hpp"
 #include "gathering_game_art.hpp"
 #include "data_bin.hpp"
+#include "mods.hpp"
 #include "wiki_extract.hpp"
 #include "texture_images.hpp"
 #include "texture_pack.hpp"
@@ -3493,6 +3495,111 @@ int extract_wiki(const std::filesystem::path &iso_path, const std::string &exe_p
     }
 }
 
+// The player's DATA.BIN, unscrambled with the table their own executable holds.
+struct OpenedData {
+    std::unique_ptr<mhf::psp::IsoImage> iso;
+    std::uint64_t offset = 0; // of DATA.BIN in the image
+    mhf::mhfu::DataBin::Reader raw;
+    std::optional<mhf::mhfu::DataBin> data;
+};
+OpenedData open_data(const std::filesystem::path &iso_path, const std::filesystem::path &exe_path) {
+    OpenedData out;
+    std::ifstream file(exe_path, std::ios::binary | std::ios::ate);
+    if (!file || file.tellg() <= 0 || file.tellg() > 64 * 1024 * 1024) throw std::runtime_error("cannot read the executable");
+    std::vector<std::uint8_t> exe(static_cast<std::size_t>(file.tellg()));
+    file.seekg(0);
+    if (!file.read(reinterpret_cast<char *>(exe.data()), static_cast<std::streamsize>(exe.size()))) throw std::runtime_error("cannot read the executable");
+    out.iso = std::make_unique<mhf::psp::IsoImage>(iso_path);
+    const auto entry = out.iso->find("/PSP_GAME/USRDIR/DATA.BIN");
+    if (!entry) throw std::runtime_error("DATA.BIN is not on the disc");
+    out.offset = std::uint64_t{entry->lba} * mhf::psp::IsoImage::kSectorSize;
+    out.raw = [iso = out.iso.get(), e = *entry](std::uint64_t offset, std::size_t size) { return iso->read_file(e, offset, size); };
+    out.data = mhf::mhfu::DataBin::open(out.raw, entry->size, mhf::mhfu::find_substitution_table_candidates(exe));
+    if (!out.data) throw std::runtime_error("DATA.BIN could not be opened");
+    return out;
+}
+
+// --mod: applies the mods in these folders to what the game reads from its disc and to its executable's data, before it
+// starts. A mod that cannot be applied is left out and the game starts without it; the report tells the launcher why.
+void apply_mods(Runtime &runtime, const std::vector<std::string> &folders, const std::string &report, std::uint32_t data_start,
+                const std::filesystem::path &exe, std::shared_ptr<mhf::mhfu::ModdedData> &modded, std::uint64_t &data_offset) {
+    namespace mods = mhf::mods;
+    std::vector<mods::Mod> loaded;
+    std::map<std::string, std::string> problems;
+    for (const std::string &f : folders) {
+        const auto folder = mhf::psp::textures::from_utf8(f);
+        std::string error;
+        if (auto mod = mods::load(folder, error)) loaded.push_back(std::move(*mod));
+        else problems[folder.filename().string()] = error; // an id: plain ASCII
+    }
+    try {
+        const OpenedData opened = open_data(runtime.options().disc_image, exe);
+        data_offset = opened.offset;
+        mhf::mhfu::ExecutableData memory;
+        memory.start = data_start;
+        memory.end = data_start;
+        // No further than the executable's own size, nor than the first overlay; patches check the values they replace.
+        std::uint32_t end = data_start + static_cast<std::uint32_t>(std::filesystem::file_size(exe));
+        for (const auto *program : mhf::psp::generated::mhfu_programs().subspan(1)) end = std::min(end, program->code_start);
+        if (end > data_start && runtime.memory().contains(data_start, end - data_start)) memory.end = end;
+        memory.read = [&](std::uint32_t address, std::span<std::uint8_t> bytes) { runtime.memory().copy_out(address, bytes); };
+        memory.write = [&](std::uint32_t address, std::span<const std::uint8_t> bytes) { runtime.memory().copy_in(address, bytes); };
+        auto result = std::make_shared<mhf::mhfu::ModdedData>();
+        for (auto &[id, problem] : result->apply(*opened.data, opened.raw, loaded, memory)) problems[id] = std::move(problem);
+        std::fprintf(stderr, "[mods] %zu file(s) of the game changed, %zu hash(es) with them\n", result->changed_files(), result->changed_hashes());
+        modded = std::move(result);
+    } catch (const std::exception &e) {
+        for (const auto &mod : loaded) problems[mod.id] = std::string("The game's files could not be read: ") + e.what() + ".";
+    }
+    for (const auto &[id, problem] : problems) std::fprintf(stderr, "[mods] %s: %s\n", id.c_str(), problem.empty() ? "applied" : problem.c_str());
+    if (!report.empty()) mods::write_report(mhf::psp::textures::from_utf8(report), problems);
+}
+
+// --extract-files <folder>: the files of the player's own DATA.BIN, unscrambled, under the numbers a mod's files/ uses
+// (docs/21-mods.md). `which`: "12,40-52", or empty for all of them.
+int extract_files(const std::filesystem::path &iso_path, const std::filesystem::path &exe_path, const std::filesystem::path &folder, const std::string &which) {
+    try {
+        const OpenedData opened = open_data(iso_path, exe_path);
+        const auto count = static_cast<unsigned long>(opened.data->files().size());
+        std::vector<std::pair<unsigned long, unsigned long>> ranges;
+        for (std::size_t at = 0; at < which.size();) {
+            const std::string part = which.substr(at, which.find(',', at) - at);
+            at += part.size() + 1;
+            unsigned long first = 0, last = 0;
+            char junk = 0;
+            if (std::sscanf(part.c_str(), "%lu-%lu%c", &first, &last, &junk) != 2) {
+                if (std::sscanf(part.c_str(), "%lu%c", &first, &junk) != 1) throw std::runtime_error("--files: \"" + part + "\" is not a number or a range");
+                last = first;
+            }
+            if (first > last || last >= count) throw std::runtime_error("--files: the game has files 0 to " + std::to_string(count - 1));
+            ranges.emplace_back(first, last);
+        }
+        if (ranges.empty()) ranges.emplace_back(0, count - 1);
+        std::filesystem::create_directories(folder);
+        std::size_t written = 0;
+        for (const auto &[first, last] : ranges) {
+            for (unsigned long id = first; id <= last; ++id) {
+                const auto &entry = opened.data->files()[id];
+                if (entry.size == 0) continue;
+                auto bytes = opened.raw(std::uint64_t{entry.first_block} * mhf::mhfu::DataBin::kBlockSize, std::min<std::size_t>(entry.size, 4));
+                const bool movie = bytes.size() == 4 && std::memcmp(bytes.data(), "PSMF", 4) == 0; // stored as it is
+                bytes = movie ? opened.raw(std::uint64_t{entry.first_block} * mhf::mhfu::DataBin::kBlockSize, entry.size)
+                              : opened.data->read(static_cast<std::uint32_t>(id));
+                std::ofstream out(folder / (std::to_string(id) + ".bin"), std::ios::binary | std::ios::trunc);
+                out.write(reinterpret_cast<const char *>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+                out.close();
+                if (!out) throw std::runtime_error("cannot write to the folder");
+                ++written;
+            }
+        }
+        std::fprintf(stderr, "[mhfu] %zu file(s) extracted\n", written);
+        return 0;
+    } catch (const std::exception &e) {
+        std::fprintf(stderr, "[mhfu] --extract-files failed: %s\n", e.what());
+        return 1;
+    }
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -3542,6 +3649,9 @@ int main(int argc, char **argv) {
     std::string adhoc_nick;            // --adhoc-nick: the name other players see online (default: --name)
     std::vector<ScriptedPress> script;
     std::string wiki_out;       // --extract-wiki <file>
+    std::vector<std::string> mod_folders;       // --mod <folder>, once per mod, in the order they apply
+    std::string mods_report;                    // --mods-report <file>: what each mod came to, for the launcher
+    std::string extract_folder, extract_which;  // --extract-files <folder>, --files <numbers>
     bool language_pick = false; // --language was given: the game screen that confirms it is answered by one press
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
@@ -3634,6 +3744,10 @@ int main(int argc, char **argv) {
         else if (a == "--name" && i + 1 < argc) options.osk_default_text = argv[++i]; // text typed into keyboards
         else if (a == "--font" && i + 1 < argc) options.custom_font = argv[++i]; // a font file of the player's
         else if (a == "--auto-dialogs") auto_dialogs = true; // system dialogs answer at once even in a window
+        else if (a == "--mod" && i + 1 < argc) mod_folders.push_back(argv[++i]);
+        else if (a == "--mods-report" && i + 1 < argc) mods_report = argv[++i];
+        else if (a == "--extract-files" && i + 1 < argc) extract_folder = argv[++i];
+        else if (a == "--files" && i + 1 < argc) extract_which = argv[++i];
         else if (a == "--extract-wiki" && i + 1 < argc) wiki_out = argv[++i]; // the wiki's data, then exit
         else {
             std::fprintf(stderr, "usage: %s --iso <image.iso> --exe <decrypted executable> [--trace] [--memstick <dir>]\n",
@@ -3646,6 +3760,7 @@ int main(int argc, char **argv) {
         return 2;
     }
     if (!wiki_out.empty()) return extract_wiki(options.disc_image, exe, mhf::psp::textures::from_utf8(wiki_out));
+    if (!extract_folder.empty()) return extract_files(options.disc_image, exe, mhf::psp::textures::from_utf8(extract_folder), extract_which);
     if constexpr (!kTrueWeaponValuesMapped) {
         if (true_weapon_values) {
             std::fprintf(stderr, "[mhfu] --true-weapon-values: not mapped for this release, ignored\n");
@@ -3678,8 +3793,19 @@ int main(int argc, char **argv) {
         // The hall hub's figurant pool (about 0x4A900 bytes each) does not fit in the 32 MB PSP's free memory: the
         // PSP-2000's 64 MB, whose user partition then has the rest.
         if (g_hall_hub) options.ram_size = 64u * 1024u * 1024u;
+        // What the mods change, filled once the executable is loaded; the game's disc reads go through it.
+        std::shared_ptr<mhf::mhfu::ModdedData> modded;
+        std::uint64_t data_offset = 0;
+        if (!mod_folders.empty()) {
+            options.disc_overlay = [&modded, &data_offset](std::uint64_t offset, std::span<std::uint8_t> bytes) {
+                if (!modded) return;
+                const std::uint64_t skip = offset < data_offset ? std::min<std::uint64_t>(data_offset - offset, bytes.size()) : 0;
+                modded->overlay(offset + skip - data_offset, bytes.subspan(static_cast<std::size_t>(skip)));
+            };
+        }
         Runtime runtime{options};
         runtime.load_elf(exe);
+        if (!mod_folders.empty()) apply_mods(runtime, mod_folders, mods_report, mhf::psp::generated::mhfu_programs()[0]->code_end, exe, modded, data_offset);
         read_display_multipliers(runtime);
         g_true_weapon_values = true_weapon_values;
         const auto programs = mhf::psp::generated::mhfu_programs();

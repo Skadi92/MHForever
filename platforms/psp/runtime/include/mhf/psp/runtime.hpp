@@ -77,6 +77,8 @@ struct RuntimeOptions {
     std::filesystem::path disc_root = "disc";
     // When set, "disc0:"/"umd0:" are served read-only from this ISO image instead of disc_root.
     std::filesystem::path disc_image;
+    // Changes the bytes the game reads from disc_image at `offset`, after each read (mods, docs/21-mods.md). May be empty.
+    std::function<void(std::uint64_t offset, std::span<std::uint8_t> bytes)> disc_overlay;
     // "host0:" is a debugging device: empty (the default) keeps it closed, so a game never reaches the host's files
     // outside the memory stick and the disc (docs/08-multiplayer.md section 4.6). Only developer tools set it.
     std::filesystem::path host_root;

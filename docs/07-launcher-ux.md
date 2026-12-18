@@ -100,6 +100,11 @@ WebKitGTK on Linux/Deck) through the header-only `webview` library (MIT). Qt was
   was built) in `bin/`, the fonts next to them, and `packaging/linux/MHForever.desktop` plus the icon in the desktop's
   folders. The launcher embeds the icon and sets its application name, so the task bar and alt-tab show MHForever even
   when the archive is run without installing it.
+- **Mods (2026-12-18)**: Home's **Game settings → Mods** (Freedom Unite copies) adds a mod from a .zip, lists the copy's mods
+  in the order they apply, and switches, moves up or removes each (`gameSettings.<DISC_ID>.mods`; files in
+  `<data>/mods/<DISC_ID>/<id>`). It shows what two mods both change, and why a mod was not applied the last time the game
+  started (`.report.json`, written by the game). `MHForever-cli --mod`, `--mods` and `--extract-files` do the same
+  without a window. Format and limits: `21-mods.md`.
 - **Texture packs (2026-10-30)**: Home's **Game settings → Texture pack** takes an HD texture pack in PPSSPP's format
   (`platforms/psp/frontend/texture_pack.hpp`) for that copy of the game, kept with its other settings
   (`gameSettings.<DISC_ID>`: `texturePack`, `texturePackEnabled`, a one-line summary). *Choose a pack…* reviews the folder

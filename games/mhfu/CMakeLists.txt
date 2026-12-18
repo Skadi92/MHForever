@@ -100,6 +100,12 @@ if(MHF_BUILD_TESTS)
     mhf_target_warnings(test_mhfu_data_bin)
     add_test(NAME mhfu_data_bin COMMAND test_mhfu_data_bin)
 
+    add_executable(test_mhfu_mods tests/test_mods.cpp host/mods.cpp)
+    target_include_directories(test_mhfu_mods PRIVATE host ${PROJECT_SOURCE_DIR}/tests/support)
+    target_link_libraries(test_mhfu_mods PRIVATE mhf_mhfu_data mhf_mods)
+    mhf_target_warnings(test_mhfu_mods)
+    add_test(NAME mhfu_mods COMMAND test_mhfu_mods)
+
     add_executable(test_mhfu_region_maps tests/test_region_maps.cpp)
     target_include_directories(test_mhfu_region_maps PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
     target_compile_definitions(test_mhfu_region_maps PRIVATE MHF_MHFU_REGIONS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/regions")
@@ -138,14 +144,14 @@ if(MHF_MHFU_GENERATED)
     endif()
     mhf_add_game_program(mhfu host/main.cpp host/horn_songs.cpp host/gathering.cpp host/gathering_logic.cpp host/gathering_art.cpp
         host/gathering_game_art.cpp host/sharpness.cpp host/sharpness_logic.cpp host/loadouts.cpp host/loadout_logic.cpp
-        host/weapon_tree.cpp host/weapon_tree_logic.cpp)
+        host/weapon_tree.cpp host/weapon_tree_logic.cpp host/mods.cpp)
     # One program per region; the launcher picks it by the disc (launcher.cpp, game_program_name).
     set(MHF_MHFU_PROGRAM_NAME "mhfu" CACHE STRING "File name of the Freedom Unite program: mhfu (EU), mhfu-us (NA), mhfu-jp (JP) or mhfu-fuc (FUComplete)")
     set_target_properties(mhfu PROPERTIES OUTPUT_NAME ${MHF_MHFU_PROGRAM_NAME})
     # The FUComplete program leaves out what FUComplete's own options replace (host/main.cpp, kFucomplete).
     target_compile_definitions(mhfu PRIVATE MHF_MHFU_FUC=$<STREQUAL:${MHF_MHFU_PROGRAM_NAME},mhfu-fuc>)
     target_include_directories(mhfu PRIVATE ${MHF_MHFU_GENERATED})
-    target_link_libraries(mhfu PRIVATE mhfu_generated mhf_psp_runtime mhf_psp_tools mhf_core mhf_mhfu_data
+    target_link_libraries(mhfu PRIVATE mhfu_generated mhf_psp_runtime mhf_psp_tools mhf_core mhf_mhfu_data mhf_mods
         mhf_texture_pack mhf_texture_images)
     mhf_psp_copy_fonts(mhfu)
     if(WIN32)

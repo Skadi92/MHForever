@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <optional>
 #include <thread>
@@ -51,6 +52,11 @@ void usage() {
                  "  --font <font file> | default [--disc <id>]    a copy's text font (.ttf or .otf), or the default\n"
                  "  --texture-pack <folder> | on | off [--disc <id>]\n"
                  "                                                a copy's texture pack (PPSSPP format), used where it is\n"
+                 "  --mod <file.zip> [--disc <id>]                add a mod to a copy of Freedom Unite (or update it)\n"
+                 "  --mods [on | off | up | remove <mod id>] [--disc <id>]\n"
+                 "                                                a copy's mods, in the order they apply; change one\n"
+                 "  --extract-files <folder> [--files 12,40-52] [--disc <id>]\n"
+                 "                                                the game's own files, numbered, to make mods from\n"
                  "  --fetch-artwork [<disc id>] [--force]         download covers and banners from SteamGridDB\n"
                  "  --play [<disc id>]                            start the game and wait until it ends\n"
                  "  --update                                      update MHForever\n"
@@ -373,6 +379,78 @@ int texture_pack(const std::vector<std::string> &args) {
     return 0;
 }
 
+// `--mod <file.zip>` adds a mod, `--mods` lists them and changes one, as Game settings > Mods.
+int mods(const std::vector<std::string> &args) {
+    const bool add = args[1] == "--mod";
+    std::string disc_id;
+    std::vector<std::string> words;
+    for (std::size_t i = 2; i < args.size(); ++i) {
+        if (args[i] == "--disc" && i + 1 < args.size()) disc_id = args[++i];
+        else words.push_back(args[i]);
+    }
+    const std::string verb = !add && !words.empty() ? words[0] : std::string();
+    if (add ? words.size() != 1 : !words.empty() && (words.size() != 2 || (verb != "on" && verb != "off" && verb != "up" && verb != "remove"))) {
+        std::fprintf(stderr, "usage: MHForever-cli --mod <file.zip> [--disc <disc id>]\n"
+                             "       MHForever-cli --mods [on | off | up | remove <mod id>] [--disc <disc id>]\n");
+        return 2;
+    }
+    Launcher launcher(platform::install_dir());
+    if (!choose_copy(launcher, disc_id)) return 2;
+    const std::string chosen = launcher.disc_id_for("");
+    std::string error, name;
+    if (add) error = launcher.add_mod(chosen, platform::from_utf8(words[0]), name);
+    else if (verb == "on" || verb == "off") error = launcher.set_mod_enabled(chosen, words[1], verb == "on");
+    else if (verb == "up") error = launcher.move_mod_up(chosen, words[1]);
+    else if (verb == "remove") error = launcher.remove_mod(chosen, words[1]);
+    if (!error.empty()) {
+        std::fprintf(stderr, "error: %s\n", error.c_str());
+        return 1;
+    }
+    const Json state = launcher.state();
+    std::printf("%s: %zu mod(s)\n", chosen.c_str(), state["mods"].as_array().size());
+    for (const Json &m : state["mods"].as_array()) {
+        std::printf("  %-3s  %s: %s %s\n", m["enabled"].as_bool() ? "on" : "off", m["id"].as_string().c_str(), m["name"].as_string().c_str(),
+                    m["version"].as_string().c_str());
+        for (const char *note : {"problem", "conflict"}) {
+            if (!m[note].as_string().empty()) std::printf("       %s\n", m[note].as_string().c_str());
+        }
+    }
+    return 0;
+}
+
+// `--extract-files <folder> [--files 12,40-52] [--disc <disc id>]`: the game program writes the files of the player's copy.
+int extract_files(const std::vector<std::string> &args) {
+    std::string disc_id, folder, files;
+    for (std::size_t i = 2; i < args.size(); ++i) {
+        if (args[i] == "--disc" && i + 1 < args.size()) disc_id = args[++i];
+        else if (args[i] == "--files" && i + 1 < args.size()) files = args[++i];
+        else if (!args[i].empty() && args[i][0] != '-') folder = args[i];
+        else {
+            std::fprintf(stderr, "unknown option: %s\n", args[i].c_str());
+            return 2;
+        }
+    }
+    if (folder.empty()) {
+        std::fprintf(stderr, "usage: MHForever-cli --extract-files <folder> [--files 12,40-52] [--disc <disc id>]\n");
+        return 2;
+    }
+    Launcher launcher(platform::install_dir());
+    if (!choose_copy(launcher, disc_id)) return 2;
+    std::error_code ec;
+    const auto plan = launcher.plan_extract_files(fs::absolute(platform::from_utf8(folder), ec), files);
+    std::string error = plan.error;
+    if (error.empty()) {
+        if (auto process = platform::Process::start(plan.program, plan.args, plan.cwd, plan.log, error)) {
+            const int code = process->wait();
+            std::ifstream log(plan.log);
+            for (std::string line; std::getline(log, line);) std::printf("%s\n", line.c_str());
+            return code;
+        }
+    }
+    std::fprintf(stderr, "error: %s\n", error.c_str());
+    return 1;
+}
+
 // `--play [<disc id>]`: starts the game as the launcher's Play button does, and stays until it ends (a launcher entry in
 // Steam's game mode needs the program it started to keep running). What the player changes in the game's menu is kept.
 int play(const std::vector<std::string> &args) {
@@ -429,6 +507,7 @@ int play(const std::vector<std::string> &args) {
 bool handles(const std::string &first_argument) {
     return first_argument == "--install" || first_argument == "--update" || first_argument == "--list" ||
            first_argument == "--set" || first_argument == "--font" || first_argument == "--texture-pack" ||
+           first_argument == "--mod" || first_argument == "--mods" || first_argument == "--extract-files" ||
            first_argument == "--fetch-artwork" || first_argument == "--play" || first_argument == "--version" ||
            first_argument == "--help" || first_argument == "-h";
 }
@@ -448,6 +527,8 @@ int run(const std::vector<std::string> &args) {
     if (mode == "--set") return set(args);
     if (mode == "--font") return font(args);
     if (mode == "--texture-pack") return texture_pack(args);
+    if (mode == "--mod" || mode == "--mods") return mods(args);
+    if (mode == "--extract-files") return extract_files(args);
     if (mode == "--fetch-artwork") return fetch_artwork(args);
     if (mode == "--play") return play(args);
     if (mode == "--version") {

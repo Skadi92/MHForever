@@ -222,7 +222,8 @@ std::int64_t do_read(Runtime &rt, int fd, std::uint32_t address, std::uint32_t s
         const auto n = static_cast<std::uint32_t>(std::min<std::uint64_t>(left, size));
         for (std::uint32_t done = 0; done < n;) {
             const std::uint32_t chunk = std::min(kIoChunk, n - done);
-            const auto bytes = state(rt).disc->read_bytes(f->image_offset + f->position, chunk);
+            auto bytes = state(rt).disc->read_bytes(f->image_offset + f->position, chunk);
+            if (rt.options().disc_overlay) rt.options().disc_overlay(f->image_offset + f->position, bytes);
             rt.memory().copy_in(address + done, bytes);
             f->position += chunk;
             done += chunk;

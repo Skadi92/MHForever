@@ -144,6 +144,17 @@ export interface Stats {
   lastPlayed: number | null; // unix seconds
 }
 
+export interface Mod {
+  id: string;
+  name: string;
+  version?: string;
+  author?: string;
+  description?: string;
+  enabled: boolean;
+  problem: string; // why it is not applied (its files, or what the game said when last started), or empty
+  conflict?: string; // what it changes along with a mod above it
+}
+
 export interface State {
   version: string;
   platform: string;
@@ -161,6 +172,8 @@ export interface State {
   savesFolder: string; // where the saves are kept (Settings > Storage)
   savesFolderCustom: boolean; // the player chose it; false: the default one
   texturePackInstalled: boolean; // the shown copy's texture pack is MHForever's copy of it (removing it deletes it)
+  mods?: Mod[]; // the shown copy's, in the order they apply
+  modsDataInstall?: boolean; // the game's own data install is in its saves, which the mods do not reach
   texturePackMissing?: boolean; // its folder is gone
   fdxData?: boolean; // the shown copy's saves hold Freedom DX's FDXDAT folder
 }
@@ -336,6 +349,8 @@ type Native = {
   // into MHForever's folder (events: texturePackProgress, then texturePackDone or texturePackFailed), 'cancel' stops the
   // copy, 'on'/'off' switch it, 'none' forgets it (deleting MHForever's copy).
   mhf_texturePack(mode: 'review' | 'use' | 'copy' | 'cancel' | 'on' | 'off' | 'none'): Promise<{ picked?: boolean; copying?: boolean; review?: PackReview; error?: string; state: State }>;
+  // Mods of the chosen copy: 'add' asks for a .zip ('name' is the mod's), the others act on the mod `id`.
+  mhf_mods(mode: 'add' | 'on' | 'off' | 'up' | 'remove', id?: string): Promise<{ picked?: boolean; name?: string; error?: string; state: State }>;
   // Text font: 'choose' asks for a font file and uses it for the chosen copy, 'default' goes back to the default font.
   mhf_textFont(mode: 'choose' | 'default'): Promise<{ picked?: boolean; error?: string; state: State }>;
   // Freedom DX: asks for the FDXDAT folder of the player's download and copies it into the copy's saves.
@@ -524,6 +539,19 @@ function simulated(): Native {
         delete state.settings.textFontName;
       }
       return { picked: mode === 'choose', state: copy() };
+    },
+    async mhf_mods(mode, id) {
+      const mods = state.mods ?? (state.mods = []);
+      const at = mods.findIndex((m) => m.id === id);
+      if (mode === 'add') {
+        const n = mods.length + 1;
+        mods.push({ id: `mod-${n}`, name: `Example mod ${n}`, version: '1.0', author: 'Hunter', description: 'Changes the sword and shield textures.', enabled: true, problem: n === 3 ? 'File 4021 is too large: 90112 bytes, 88064 in the game.' : '', conflict: n === 2 ? 'Also changes file 4021, like Example mod 1 above it: they may not work together.' : undefined });
+        return { picked: true, name: `Example mod ${n}`, error: '', state: copy() };
+      }
+      if (mode === 'remove') mods.splice(at, 1);
+      else if (mode === 'up' && at > 0) mods.splice(at - 1, 0, ...mods.splice(at, 1));
+      else if (mods[at]) mods[at].enabled = mode === 'on';
+      return { error: '', state: copy() };
     },
     async mhf_texturePack(mode) {
       const folder = 'D:\\Mods\\MH2G_KHD 1.3\\MAIN';

@@ -528,6 +528,32 @@ void on_texture_pack(const char *id, const Json &args) {
 }
 
 
+// Mods (Game settings > Mods), for the copy Game settings shows. mode: "add" asks for a .zip and adds it (the reply has
+// "name"), "on" / "off" / "up" / "remove" act on the mod args[1].
+void on_mods(const char *id, const Json &args) {
+    Json r;
+    const auto &a = args.as_array();
+    const std::string mode = a.empty() ? std::string() : a[0].as_string();
+    const std::string mod = a.size() > 1 ? a[1].as_string() : std::string();
+    const std::string disc = g_app.launcher->disc_id_for("");
+    std::string error;
+    if (disc.empty()) error = "Add your copy of the game first.";
+    else if (mode == "add") {
+        r["picked"] = false;
+        if (const auto file = platform::open_file(native_window(), "Choose a mod", "Mods", {"*.zip", "*.ZIP"})) {
+            r["picked"] = true;
+            std::string name;
+            error = g_app.launcher->add_mod(disc, *file, name);
+            r["name"] = name;
+        }
+    } else if (mode == "on" || mode == "off") error = g_app.launcher->set_mod_enabled(disc, mod, mode == "on");
+    else if (mode == "up") error = g_app.launcher->move_mod_up(disc, mod);
+    else if (mode == "remove") error = g_app.launcher->remove_mod(disc, mod);
+    r["error"] = error;
+    r["state"] = g_app.launcher->state();
+    reply(id, r);
+}
+
 void on_pick_executable(const char *id, const Json &) {
     if (const auto file = platform::open_file(native_window(), "Locate the decrypted executable or the recompiled code (developer build)",
                                               "Executables and libraries", {"*.BIN", "*.bin", "*.elf", "*.prx", "*.dll", "*.so"})) {
@@ -819,6 +845,7 @@ const std::vector<Binding> &bindings() {
         {"mhf_pickExecutable", on_pick_executable},
         {"mhf_savesFolder", on_saves_folder},
         {"mhf_texturePack", on_texture_pack},
+        {"mhf_mods", on_mods},
         {"mhf_updateInfo", on_update_info},
         {"mhf_installUpdate", on_install_update},
         {"mhf_scanSaves", on_scan_saves},

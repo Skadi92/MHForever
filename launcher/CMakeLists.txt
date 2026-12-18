@@ -211,7 +211,7 @@ if(ANDROID)
         native/install/prx_decryptor.cpp
     )
     target_include_directories(mhforever PRIVATE native ${CMAKE_CURRENT_BINARY_DIR})
-    target_link_libraries(mhforever PRIVATE mhf_core mhf_psp_tools mhf_3ds_tools mhf_prx mhf_texture_pack mhf_stb_image android log)
+    target_link_libraries(mhforever PRIVATE mhf_core mhf_psp_tools mhf_3ds_tools mhf_prx mhf_texture_pack mhf_mods mhf_stb_image android log)
     target_compile_definitions(mhforever PRIVATE MHF_VERSION_STRING="${PROJECT_VERSION}" MHF_NO_GTK)
     target_link_options(mhforever PRIVATE -Wl,-z,max-page-size=16384 -Wl,--no-undefined)
     mhf_target_warnings(mhforever)
@@ -248,7 +248,7 @@ add_executable(mhf_launcher
     ${_icon_cpp}
 )
 target_include_directories(mhf_launcher PRIVATE native ${CMAKE_CURRENT_BINARY_DIR})
-target_link_libraries(mhf_launcher PRIVATE mhf_core mhf_psp_tools mhf_3ds_tools mhf_webview mhf_prx mhf_texture_pack mhf_stb_image)
+target_link_libraries(mhf_launcher PRIVATE mhf_core mhf_psp_tools mhf_3ds_tools mhf_webview mhf_prx mhf_texture_pack mhf_mods mhf_stb_image)
 target_compile_definitions(mhf_launcher PRIVATE MHF_VERSION_STRING="${PROJECT_VERSION}")
 if(UNIX AND NOT APPLE)
     # Linux: the window is MHForever-window, started by MHForever (native/starter_linux.cpp), which links no WebKitGTK and
@@ -291,7 +291,7 @@ add_executable(mhf_launcher_cli
     native/install/prx_decryptor.cpp
 )
 target_include_directories(mhf_launcher_cli PRIVATE native ${CMAKE_CURRENT_BINARY_DIR})
-target_link_libraries(mhf_launcher_cli PRIVATE mhf_core mhf_psp_tools mhf_3ds_tools mhf_prx mhf_texture_pack mhf_stb_image ${CMAKE_DL_LIBS})
+target_link_libraries(mhf_launcher_cli PRIVATE mhf_core mhf_psp_tools mhf_3ds_tools mhf_prx mhf_texture_pack mhf_mods mhf_stb_image ${CMAKE_DL_LIBS})
 target_compile_definitions(mhf_launcher_cli PRIVATE MHF_VERSION_STRING="${PROJECT_VERSION}" MHF_NO_GTK)
 set_target_properties(mhf_launcher_cli PROPERTIES OUTPUT_NAME MHForever-cli)
 if(WIN32)
@@ -367,7 +367,7 @@ if(MHF_BUILD_TESTS)
                                  native/install/executable_preparation.cpp native/install/installer.cpp
                                  native/install/prx_decryptor.cpp native/fuc_config.cpp native/fdx_config.cpp ${_icon_cpp})
     target_include_directories(test_launcher PRIVATE native ${CMAKE_CURRENT_BINARY_DIR})
-    target_link_libraries(test_launcher PRIVATE mhf_core mhf_psp_tools mhf_3ds_tools mhf_webview mhf_prx mhf_texture_pack mhf_stb_image)
+    target_link_libraries(test_launcher PRIVATE mhf_core mhf_psp_tools mhf_3ds_tools mhf_webview mhf_prx mhf_texture_pack mhf_mods mhf_stb_image)
     if(WIN32)
         target_link_libraries(test_launcher PRIVATE comdlg32 dwmapi bcrypt shell32 ole32) # platform.cpp, data_dir.cpp
     endif()
@@ -380,7 +380,7 @@ if(MHF_BUILD_TESTS)
                                     native/install/installer.cpp native/install/prx_decryptor.cpp
                                     native/fuc_config.cpp native/fdx_config.cpp)
     target_include_directories(test_steamgriddb PRIVATE native ${CMAKE_CURRENT_BINARY_DIR})
-    target_link_libraries(test_steamgriddb PRIVATE mhf_core mhf_psp_tools mhf_3ds_tools mhf_prx mhf_texture_pack mhf_stb_image)
+    target_link_libraries(test_steamgriddb PRIVATE mhf_core mhf_psp_tools mhf_3ds_tools mhf_prx mhf_texture_pack mhf_mods mhf_stb_image)
     if(WIN32)
         target_link_libraries(test_steamgriddb PRIVATE comdlg32 dwmapi bcrypt shell32 ole32)
     endif()

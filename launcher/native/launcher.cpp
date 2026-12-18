@@ -10,6 +10,7 @@
 #include "install/installer.hpp"
 #include "overlay/song_panel.hpp"
 #include "iso9660.hpp"
+#include "mods/mod.hpp"
 #include "param_sfo.hpp"
 #include "platform.hpp"
 #include "texture_pack.hpp"
@@ -777,6 +778,124 @@ void Launcher::set_texture_pack_enabled(const std::string &disc_id, bool enabled
     save();
 }
 
+namespace {
+
+// The copy's mods in their order: an array of {"id", "enabled"} in its settings.
+const Json *find_mod(const Json &data, const std::string &disc_id, const std::string &id) {
+    for (const auto &m : data["gameSettings"][disc_id]["mods"].as_array()) {
+        if (m["id"].as_string() == id) return &m;
+    }
+    return nullptr;
+}
+
+constexpr const char *kModsReport = ".report.json"; // what the game said of the mods it was last started with (no mod's id starts with a dot)
+
+// After a change to the mods, what it said may no longer hold.
+void forget_report(const fs::path &data_dir, const std::string &disc_id) {
+    std::error_code ec;
+    fs::remove(data_dir / "mods" / disc_id / kModsReport, ec);
+}
+
+} // namespace
+
+std::string Launcher::add_mod(const std::string &disc_id, const fs::path &zip, std::string &name) {
+    const CatalogEntry *entry = entry_for(disc_id);
+    if (entry == nullptr) return "Add your copy of the game first.";
+    if (std::string_view(entry->game) != "mhfu") return "Mods are for Monster Hunter Freedom Unite.";
+    std::string error;
+    const fs::path folder = data_dir_ / "mods" / disc_id;
+    const auto mod = mods::install(zip, folder, disc_id, error);
+    if (!mod) return error;
+    name = mod->name;
+    std::lock_guard lock(mutex_);
+    forget_report(data_dir_, disc_id);
+    if (find_mod(data_, disc_id, mod->id) == nullptr) {
+        Json m;
+        m["id"] = mod->id;
+        m["enabled"] = true;
+        own_settings(data_, disc_id)["mods"].array().push_back(m);
+        save();
+    }
+    return {};
+}
+
+std::string Launcher::set_mod_enabled(const std::string &disc_id, const std::string &id, bool enabled) {
+    std::lock_guard lock(mutex_);
+    if (find_mod(data_, disc_id, id) == nullptr) return "That mod is not there.";
+    for (Json &m : own_settings(data_, disc_id)["mods"].array()) {
+        if (m["id"].as_string() == id) m["enabled"] = enabled;
+    }
+    save();
+    forget_report(data_dir_, disc_id);
+    return {};
+}
+
+std::string Launcher::remove_mod(const std::string &disc_id, const std::string &id) {
+    std::lock_guard lock(mutex_);
+    // Only a mod of the list: its id was checked when it was added, so it names a folder inside mods/<disc_id>.
+    if (find_mod(data_, disc_id, id) == nullptr) return "That mod is not there.";
+    std::error_code ec;
+    fs::remove_all(data_dir_ / "mods" / disc_id / id, ec);
+    if (ec) return "The mod's files cannot be deleted: " + ec.message();
+    auto &list = own_settings(data_, disc_id)["mods"].array();
+    std::erase_if(list, [&](const Json &m) { return m["id"].as_string() == id; });
+    save();
+    forget_report(data_dir_, disc_id);
+    return {};
+}
+
+std::string Launcher::move_mod_up(const std::string &disc_id, const std::string &id) {
+    std::lock_guard lock(mutex_);
+    if (find_mod(data_, disc_id, id) == nullptr) return "That mod is not there.";
+    auto &list = own_settings(data_, disc_id)["mods"].array();
+    for (std::size_t i = 1; i < list.size(); ++i) {
+        if (list[i]["id"].as_string() != id) continue;
+        std::swap(list[i - 1], list[i]);
+        save();
+        forget_report(data_dir_, disc_id);
+        break;
+    }
+    return {};
+}
+
+Json Launcher::mods_of(const std::string &disc_id) const {
+    Json out(Json::Array{});
+    const fs::path folder = data_dir_ / "mods" / disc_id;
+    const auto report = mods::read_report(folder / kModsReport);
+    std::vector<std::pair<std::size_t, mods::Mod>> on; // by place in the list
+    for (const auto &m : data_["gameSettings"][disc_id]["mods"].as_array()) {
+        const std::string id = m["id"].as_string();
+        const bool enabled = m["enabled"].as_bool();
+        Json j;
+        j["id"] = id;
+        j["enabled"] = enabled;
+        j["name"] = id;
+        std::string error;
+        auto mod = mods::load(folder / platform::from_utf8(id), error);
+        if (mod) {
+            j["name"] = mod->name;
+            j["version"] = mod->version;
+            j["author"] = mod->author;
+            j["description"] = mod->description;
+            // What it changes along with a mod above it.
+            if (enabled) {
+                for (const auto &[place, other] : on) {
+                    const std::string what = mods::conflict(other, *mod);
+                    if (what.empty()) continue;
+                    j["conflict"] = "Also changes " + what + ", like " + other.name + " above it: they may not work together.";
+                    break;
+                }
+            }
+            const auto said = report.find(id);
+            if (enabled && said != report.end()) error = said->second;
+        }
+        j["problem"] = error;
+        if (mod && enabled) on.emplace_back(out.as_array().size(), std::move(*mod));
+        out.array().push_back(std::move(j));
+    }
+    return out;
+}
+
 bool Launcher::install_texture_pack(const std::string &disc_id, const fs::path &folder,
                                     const std::function<bool(double, const std::string &)> &progress, std::string &error) {
     std::error_code ec;
@@ -1375,6 +1494,11 @@ Json Launcher::state() {
     std::error_code pack_ec;
     s["texturePackMissing"] = !pack.empty() && !fs::is_directory(platform::from_utf8(pack), pack_ec);
     s["texturePackInstalled"] = shown != nullptr && !pack.empty() && platform::from_utf8(pack) == installed_texture_pack(shown->disc_id);
+    const bool moddable = shown != nullptr && std::string_view(shown->game) == "mhfu";
+    s["mods"] = moddable ? mods_of(shown->disc_id) : Json(Json::Array{});
+    // The game's own "Install Data" copies its files to the memory stick and reads them there, past the mods.
+    s["modsDataInstall"] = moddable && fs::is_directory(install::game_saves_dir(saves_dir_, saves_id(shown->disc_id)) / "PSP" / "SAVEDATA" /
+                                                         (saves_id(shown->disc_id) + "DAT"), pack_ec);
     s["fdxData"] = shown != nullptr && has_fdx_data(shown->disc_id); // Freedom DX's folder in the shown copy's saves
     Json games(Json::Array{});
     const CatalogEntry *playable = nullptr;
@@ -2305,6 +2429,26 @@ Launcher::WikiPlan Launcher::plan_wiki(const std::string &game_id) {
     return plan;
 }
 
+Launcher::LaunchPlan Launcher::plan_extract_files(const fs::path &folder, const std::string &files) {
+    const CatalogEntry *entry = entry_for(disc_id_for(""));
+    LaunchPlan plan = plan_launch_files("");
+    if (!plan.error.empty()) return plan;
+    if (entry == nullptr || std::string_view(entry->game) != "mhfu") {
+        plan.error = "Only Freedom Unite's files can be extracted.";
+        return plan;
+    }
+    std::error_code ec;
+    fs::create_directories(data_dir_ / "mods", ec);
+    plan.log = data_dir_ / "mods" / "extract.log";
+    plan.args.push_back("--extract-files");
+    plan.args.push_back(platform::to_utf8(folder));
+    if (!files.empty()) {
+        plan.args.push_back("--files");
+        plan.args.push_back(files);
+    }
+    return plan;
+}
+
 // The program, the copy and its executable, as plan_launch() finds them; no options.
 Launcher::LaunchPlan Launcher::plan_launch_files(const std::string &game_id) {
     std::lock_guard lock(mutex_);
@@ -2483,6 +2627,22 @@ Launcher::LaunchPlan Launcher::plan_launch(const std::string &game_id) {
     if (s["hornSongsPlace"].is_string()) { // even with the songs off: the in-game menu can turn them on while playing
         plan.args.push_back("--horn-songs-place");
         plan.args.push_back(s["hornSongsPlace"].as_string());
+    }
+    if (std::string_view(entry->game) == "mhfu") {
+        const fs::path folder = data_dir_ / "mods" / entry->disc_id;
+        std::error_code mods_ec;
+        fs::remove(folder / kModsReport, mods_ec);
+        bool any = false;
+        for (const auto &m : data_["gameSettings"][entry->disc_id]["mods"].as_array()) {
+            if (!m["enabled"].as_bool()) continue;
+            plan.args.push_back("--mod");
+            plan.args.push_back(platform::to_utf8(folder / platform::from_utf8(m["id"].as_string())));
+            any = true;
+        }
+        if (any) {
+            plan.args.push_back("--mods-report");
+            plan.args.push_back(platform::to_utf8(folder / kModsReport));
+        }
     }
     if (s["texturePackEnabled"].is_bool() && s["texturePackEnabled"].as_bool() && s["texturePack"].is_string()) {
         // This copy's pack, used only while its folder is still there (a pack used where it is may have moved).

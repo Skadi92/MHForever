@@ -68,6 +68,7 @@ If you enjoy the project and would like to support its continued development, yo
 - **Frame rate**: 30 fps as on the PSP, or 60 to 180 fps with frame interpolation (heavy scenes may not hold the top rates).
 - **Resolution** up to 10 times the PSP's, **widescreen** for wide windows and screens, and an optional smoother texture filter.
 - **HD text** by default, or any `.ttf`/`.otf` font of your own.
+- **Mods** for Freedom Unite, added from a .zip and switched on or off ([how to make one](docs/21-mods.md)).
 - **HD texture packs** made for PPSSPP (such as KHD), one per copy of the game. None is included.
 - **Projected shadows**, **HUD scale** down to 50%, and optional extras for Freedom Unite: the analog, mouse and touch
   cameras, hold to gather, gathering indicators, a sharpness gauge, the hunting horn's songs, a fast supply box, true weapon
@@ -125,7 +126,7 @@ and merged by the maintainer. See [CONTRIBUTING.md](CONTRIBUTING.md).
 | [Roadmap](docs/10-roadmap.md) | [4 Ultimate (3DS)](docs/15-mh4u-plan.md) |
 | [Game wiki](docs/17-wiki.md) | [Freedom 2 module](docs/18-mhf2-module.md) |
 | [Android](docs/19-android.md) | [Portable 3rd module](docs/20-mhp3-module.md) |
-| [Extended halls](docs/20-extended-halls.md) | |
+| [Extended halls](docs/20-extended-halls.md) | [Mods](docs/21-mods.md) |
 
 ## Special thanks
 

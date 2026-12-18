@@ -5,6 +5,7 @@ import { CopyIcon } from './icons';
 import { FdxOptions } from './FdxOptions';
 import { FucOptions } from './FucOptions';
 import { OnlineSettings } from './OnlineSettings';
+import { ModsSection } from './Mods';
 import { TexturePackSection } from './TexturePack';
 import { ArtCropModal, type ArtKind } from './ImageCrop';
 import { getGameArt } from './gameArtCache';
@@ -995,6 +996,10 @@ export function GameSettingsPage({ state, onChange, onChangeCopy, onRemoveCopy, 
             </div>
           </>
         )}
+      </motion.div>}
+      {game?.id === 'mhfu' && <motion.div className="glass section" {...rise(0.07)}>
+        <h3>Mods</h3>
+        <ModsSection state={state} onState={onState} say={say} toggle={(p) => <Toggle {...p} />} />
       </motion.div>}
       {game?.discId.includes('-FDX') && <motion.div className="glass section" {...rise(0.07)}>
         <h3>Freedom DX</h3>

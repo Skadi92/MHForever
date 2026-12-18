@@ -29,7 +29,21 @@ if(WIN32)
 endif()
 mhf_target_warnings(mhf_link)
 
+# Mods (docs/21-mods.md): read, checked and installed, for the launcher and the game programs. The JSON reader and SHA-1 are
+# the launcher's own files; the launcher links its own objects of them, so these are used by the game programs only.
+add_library(mhf_mods STATIC mods/mod.cpp mods/zip.cpp ${PROJECT_SOURCE_DIR}/launcher/native/json.cpp
+                            ${PROJECT_SOURCE_DIR}/launcher/native/hash.cpp)
+target_include_directories(mhf_mods PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} PRIVATE ${PROJECT_SOURCE_DIR}/launcher/native)
+target_link_libraries(mhf_mods PRIVATE mhf_stb_image)
+mhf_target_warnings(mhf_mods)
+
 if(MHF_BUILD_TESTS)
+    add_executable(test_mods tests/test_mods.cpp)
+    target_include_directories(test_mods PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
+    target_link_libraries(test_mods PRIVATE mhf_mods)
+    mhf_target_warnings(test_mods)
+    add_test(NAME mods COMMAND test_mods)
+
     add_executable(test_link tests/test_link.cpp)
     target_include_directories(test_link PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
     target_link_libraries(test_link PRIVATE mhf_link)

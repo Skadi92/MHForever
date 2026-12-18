@@ -156,6 +156,8 @@ public:
         std::string error;
     };
     LaunchPlan plan_launch(const std::string &game_id);
+    // The chosen copy's own files, written to `folder` by its game program to make mods from; `files`: "12,40-52" or all.
+    LaunchPlan plan_extract_files(const std::filesystem::path &folder, const std::string &files);
     // The game wiki (docs/17-wiki.md): the game program reads it from the player's copy (--extract-wiki) into
     // wiki_file(). `file` is where it goes; an error when the chosen copy of `game_id` has no wiki or cannot be read.
     struct WikiPlan {
@@ -222,6 +224,14 @@ public:
     bool install_texture_pack(const std::string &disc_id, const std::vector<PackFile> &files, const PackCopy &copy, unsigned threads,
                               const std::function<bool(double, const std::string &)> &progress, std::string &error);
     [[nodiscard]] std::filesystem::path installed_texture_pack(const std::string &disc_id) const;
+    // Mods (docs/21-mods.md), for the copies of Freedom Unite: unpacked to mods/<disc_id>/<mod id> in the data folder, each
+    // on or off, applied in the list's order. Each returns an error message, or empty.
+    // add_mod() unpacks a .zip, over the same mod if it is there (which keeps its place and its switch; a new one is on and
+    // last), and says the mod's name.
+    std::string add_mod(const std::string &disc_id, const std::filesystem::path &zip, std::string &name);
+    std::string set_mod_enabled(const std::string &disc_id, const std::string &id, bool enabled);
+    std::string remove_mod(const std::string &disc_id, const std::string &id);
+    std::string move_mod_up(const std::string &disc_id, const std::string &id);
 
     // Saves used to live in <launcher folder>/memstick, which an update (a new folder) leaves behind. Copies what is
     // there into the memory stick of `disc_id` once per source folder, never overwriting and never deleting the old files.
@@ -255,6 +265,7 @@ public:
     std::string disc_id_for(const std::string &game_id);
 
 private:
+    [[nodiscard]] Json mods_of(const std::string &disc_id) const; // the list, for the page
     LaunchPlan plan_launch_files(const std::string &game_id); // plan_wiki(): the program, the copy, its executable
     void load();
     void save();
