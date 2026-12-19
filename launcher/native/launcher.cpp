@@ -412,7 +412,7 @@ Json default_settings() {
     s["fastTransitions"] = false; // the black and loading screens outside quests run without waiting
     s["hallChat"] = false; // the players of an online hall write to each other (T key)
     s["loadouts"] = false; // item sets and equipment set pages from an item box's menu (SELECT)
-    s["weaponTree"] = false; // the smithy's Create Weapon opens a weapon tree
+    s["weaponTree"] = false; // the smithy's Create and Improve Weapon open a weapon tree
     s["fastSupplyBox"] = false; // the supply box takes the next button soon after a take-out
     s["extendedHalls"] = false; // the hub (more than 4 hunters, figurants) in halls of its own
     s["hallFelyneMeal"] = false; // Triangle at a hall table orders a Felyne Kitchen meal
