@@ -2,8 +2,9 @@
 
 `--extended-halls` (the launcher's "Extended halls" setting) starts the game in the room `EXTHA11S`, where a hall holds up
 to 20 hunters. The game itself sees at most three other hunters at a time: the players of the party a hunter is in
-(a quest's host gives the seats, `adhoc_hub_seats.hpp`); everybody else in the hall is drawn as a figurant. Only the
-European release (ULES01213, v1.01) is supported. Use classic halls to play with the official
+(a quest's host gives the seats, `adhoc_hub_seats.hpp`); everybody else in the hall is drawn as a figurant. Every release
+has it: Europe, North America and FUComplete meet in the same halls, the Japanese release names its halls differently and does not
+meet them. Use classic halls to play with the official
 MHForever 0.17.1 client, PSP or PPSSPP.
 
 ## Quest board

@@ -27,8 +27,8 @@ Bugs: [issues](https://github.com/Mango77x/MHForever/issues)
 
 ## Extended Gathering Hall
 
-This fork combines Mango's v0.17.1 with the extended hall for Freedom Unite Europe
-(ULES01213 v1.01). Leave Extended halls disabled to use the normal ad hoc halls
+This fork combines Mango's version with the extended hall for every Freedom Unite release
+(Europe, North America, Japan, FUComplete). Leave Extended halls disabled to use the normal ad hoc halls
 with other MHForever clients. For the extended hall, everyone must use a Hall build.
 
 - Enable **Extended halls** in the launcher to use the extended room and host-assigned

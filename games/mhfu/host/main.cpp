@@ -706,7 +706,7 @@ void on_board_host(Runtime &rt, Context &ctx) {
     if (!g_hall_hub || !ctx.gpr[2] || !g_board_open || !hub_in_lobby(rt)) return;
     auto &m = rt.memory();
     const auto caller = m.load32(ctx.gpr[29] + 0xC);
-    if (caller != 0x088B3EC4 && caller != 0x088B3B2C && caller != 0x088B3D7C) return;
+    if (caller != region::mh_board_host_caller_a && caller != region::mh_board_host_caller_b && caller != region::mh_board_host_caller_c) return;
     hall::Mac host{};
     m.copy_out(ctx.gpr[18], host);
     if (!board_host(host) || !rt.adhoc_peer_hidden(host)) return;
@@ -1469,13 +1469,9 @@ void on_give_peer(Runtime &rt, Context &ctx) {
     if (!g_hall_hub || g_figurants.empty() || g_peer_table_saved || !hub_in_lobby(rt)) return;
     auto &m = rt.memory();
     const auto caller = m.load32(ctx.gpr[29] + 0x1C);
-    switch (caller) {
-    case 0x08829D10: case 0x0882A8C8: // names and eligibility
-    case 0x0881D570: case 0x0881D618: // item
-    case 0x0883CE88: case 0x0883CF50: // comrade
-        break;
-    default: return;
-    }
+    if (caller != region::mh_give_caller_names && caller != region::mh_give_caller_eligible &&
+        caller != region::mh_give_caller_item_a && caller != region::mh_give_caller_item_b &&
+        caller != region::mh_give_caller_comrade_a && caller != region::mh_give_caller_comrade_b) return;
     std::uint32_t self = 0;
     const auto roster = hall_roster(m, self);
     g_give_page = roster.page(g_give_page, 0, nullptr);
@@ -2396,7 +2392,8 @@ void on_hall_guide_text(Runtime &rt, Context &ctx) {
     }
     std::string id = "?";
     const std::uint32_t texts = m.load32(*region::mh_text_manager_ptr);
-    for (std::uint32_t a = 0x09B05200; a < 0x09B05300 && texts != 0; a += 2) {
+    const std::uint32_t ids = region::mh_guide_order_food_text.value_or(0) & ~0xFFu; // the guide's text ids lie around this one
+    for (std::uint32_t a = ids; a < ids + 0x100 && texts != 0 && ids != 0; a += 2) {
         if (meal_call(rt, ctx, *region::mh_text_get, texts, m.load16(a)) == last) {
             char b[16];
             std::snprintf(b, sizeof b, "%08X", a);
@@ -2534,12 +2531,12 @@ void on_draw_wait([[maybe_unused]] Runtime &rt, Context &) {
 // frame flag is 0). When every thread waits and it has, the handler is run at once as that second vblank.
 std::atomic<bool> g_fast_transitions{false}; // the in-game menu turns it on and off while playing
 constexpr bool kFastTransitionsMapped = region::mh_frame_started && region::mh_frame_vblanks && region::mh_fade_task &&
-                                        region::mh_file_system && region::mh_lobby_player_arrive;
-constexpr std::uint32_t kTaskOverlayCode = 0x09A5F400;  // in the code of whichever is loaded: the village, a quest, the Training School
+                                        region::mh_file_system && region::mh_lobby_player_arrive &&
+                                        region::mh_loading_screen_on && region::mh_task_overlay_code;
 constexpr std::uint32_t kFadeState = 0x1C;         // FadeTask: u32, 3 = the screen is held covered
 constexpr std::uint32_t kFadeHeld = 3;
 constexpr std::uint32_t kFadeColour = 0x2C;        // FadeTask: u8 r, g, b, alpha
-constexpr std::uint32_t kLoadingScreenOn = 0x2930C; // FileSys: u8, the "Now Loading" screen is drawn
+constexpr std::uint32_t kLoadingScreenOn = region::mh_loading_screen_on.value_or(0); // FileSys: u8, the "Now Loading" screen is drawn
 constexpr unsigned kFastTransitionFrames = 150;    // at most for one screen (5 s of the game's time): never run away
 // Some loadings (the kitchen, the farm, the hall) first wait for the music to stop, about half a second on the sound
 // threads' own clock. Frames that follow each other at once used up the whole allowance there, and the loading itself
@@ -2630,7 +2627,7 @@ bool hurry_transition([[maybe_unused]] Runtime &rt) {
         }
         const bool covered = transition_screen(memory);
         const bool village = village_overlay_at(rt, *region::mh_lobby_player_arrive) ||
-                             training_overlay_at(rt, kTaskOverlayCode);
+                             training_overlay_at(rt, *region::mh_task_overlay_code);
         if (!covered) {
             if (village && g_fast_transitions.load() && !rt.adhoc_in_hall()) shorten_black_fade(memory);
             log_transition(rt, false, "", false, 0);
