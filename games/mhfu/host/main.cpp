@@ -23,6 +23,7 @@
 #include "gathering.hpp"
 #include "gathering_game_art.hpp"
 #include "data_bin.hpp"
+#include "key_quests.hpp"
 #include "mods.hpp"
 #include "quest_return.hpp"
 #include "wiki_extract.hpp"
@@ -3812,6 +3813,7 @@ int main(int argc, char **argv) {
         }
         Runtime runtime{options};
         runtime.load_elf(exe);
+        mhf::mhfu::attach_key_quests(runtime);
         mhf::mhfu::attach_quest_return(runtime);
         mhf::mhfu::set_quest_return(quest_return);
         if (!mod_folders.empty()) apply_mods(runtime, mod_folders, mods_report, mhf::psp::generated::mhfu_programs()[0]->code_end, exe, modded, data_offset);
