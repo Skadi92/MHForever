@@ -3,7 +3,7 @@
 // usage: mhfu --iso <image.iso> --exe <decrypted executable> [--trace] [--memstick <dir>]
 //             [--window] [--auto-dialogs] [--dump-frames <dir> [--dump-every N] [--dump-from S]] [--seconds S] [--quiet-overlays]
 //             [--input "<seconds>:<button>,..."] [--name <text>] [--software] [--renderer gl|vulkan] [--scale N] [--fullscreen]
-//             [--texture-filter auto|linear|nearest] [--smaa] [--texture-pack <folder> [--pack-mipmaps] [--anisotropy 1|2|4|8|16]] [--fps 30..180] [--fps-counter] [--hud-size 50-100] [--widescreen] [--true-weapon-values] [--fast-supply-box] [--fast-transitions] [--quest-return] [--loadouts] [--weapon-tree | --weapon-tree-all] [--hall-chat] [--hall-change-equipment] [--hall-felyne-meal]
+//             [--texture-filter auto|linear|nearest] [--smaa] [--texture-pack <folder> [--pack-mipmaps] [--anisotropy 1|2|4|8|16]] [--fps 30..180] [--fps-counter] [--hud-size 50-100] [--widescreen] [--true-weapon-values] [--fast-supply-box] [--fast-transitions] [--quest-return] [--key-quests] [--loadouts] [--weapon-tree | --weapon-tree-all] [--hall-chat] [--hall-change-equipment] [--hall-felyne-meal]
 //             [--sharpness-gauge] [--extract-wiki <file>]
 //             [--mod <folder>]... [--mods-report <file>] [--extract-files <folder> [--files 12,40-52]]
 //             [--smithy-browse [--smithy-layout]]
@@ -3633,6 +3633,7 @@ int main(int argc, char **argv) {
     int shadow_quality = 0, shadow_darkness = 50;
     bool true_weapon_values = false; // --true-weapon-values: menus show attack and element without display multipliers
     bool quest_return = false; // --quest-return: "Return from Quest" in the Start menu once a solo quest is done
+    bool key_quests = false; // --key-quests: a label on the key quests at the quest counters
     bool fast_transitions = false; // --fast-transitions: no waiting between frames on the black and loading screens
     bool hall_chat = false; // --hall-chat: the players of a hall write to each other (T key), over the ad hoc server
     bool loadouts = false; // --loadouts: item sets and equipment set pages from an item box's menu (loadouts.hpp)
@@ -3695,6 +3696,7 @@ int main(int argc, char **argv) {
         else if (a == "--shadow-darkness" && i + 1 < argc) shadow_darkness = std::clamp(std::stoi(argv[++i]), 0, 100);
         else if (a == "--true-weapon-values") true_weapon_values = true; // enhancement, off by default
         else if (a == "--quest-return") quest_return = true; // enhancement, off by default
+        else if (a == "--key-quests") key_quests = true; // enhancement, off by default
         else if (a == "--fast-transitions") fast_transitions = true; // enhancement, off by default
         else if (a == "--hall-chat") hall_chat = true;               // enhancement, off by default
         else if (a == "--loadouts") loadouts = true;                 // enhancement, off by default
@@ -3818,6 +3820,7 @@ int main(int argc, char **argv) {
         Runtime runtime{options};
         runtime.load_elf(exe);
         mhf::mhfu::attach_key_quests(runtime);
+        mhf::mhfu::set_key_quests(key_quests);
         mhf::mhfu::attach_quest_return(runtime);
         mhf::mhfu::set_quest_return(quest_return);
         if (!mod_folders.empty()) apply_mods(runtime, mod_folders, mods_report, mhf::psp::generated::mhfu_programs()[0]->code_end, exe, modded, data_offset);
@@ -4158,6 +4161,12 @@ int main(int argc, char **argv) {
                                           "Once a solo quest is done, the Start menu's last entry goes to the rewards without the wait.",
                                           false, quest_return ? 1 : 0, 0, 1, 1, "",
                                           [](int v) { mhf::mhfu::set_quest_return(v != 0); }});
+            }
+            if (mhf::mhfu::kKeyQuestsMapped) {
+                frontend.add_game_option({"keyQuests", "Key quest labels",
+                                          "The quest counters mark the key quests on their cards.",
+                                          false, key_quests ? 1 : 0, 0, 1, 1, "",
+                                          [](int v) { mhf::mhfu::set_key_quests(v != 0); }});
             }
             if (!options.adhoc_server.empty()) {
                 frontend.offer_hall_chat(hall_chat);
