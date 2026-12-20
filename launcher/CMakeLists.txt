@@ -283,6 +283,18 @@ if(WIN32)
         target_link_options(mhf_launcher PRIVATE -mwindows)
     endif()
 endif()
+if(APPLE)
+    target_sources(mhf_launcher PRIVATE native/platform_mac.mm)
+    set_source_files_properties(native/platform_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    set_target_properties(mhf_launcher PROPERTIES
+        OBJCXX_STANDARD 20
+        OBJCXX_STANDARD_REQUIRED ON
+        MACOSX_BUNDLE ON
+        MACOSX_BUNDLE_GUI_IDENTIFIER "org.mhforever.launcher"
+        MACOSX_BUNDLE_BUNDLE_NAME "MHForever"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+        MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}")
+endif()
 mhf_target_warnings(mhf_launcher)
 
 # The launcher without a window (cli.hpp): `--install`, `--list`, `--set`, `--play`, `--update`. It links no web view and,
@@ -313,6 +325,15 @@ if(WIN32)
 endif()
 mhf_target_warnings(mhf_launcher_cli)
 add_dependencies(mhf_launcher mhf_launcher_cli)
+set(_launcher_resources $<TARGET_FILE_DIR:mhf_launcher>)
+if(APPLE)
+    set(_launcher_resources $<TARGET_BUNDLE_CONTENT_DIR:mhf_launcher>/Resources)
+    add_custom_target(mhf_place_launcher_cli
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:mhf_launcher_cli> $<TARGET_FILE_DIR:mhf_launcher>
+        DEPENDS mhf_launcher_cli
+        VERBATIM)
+    add_dependencies(mhf_launcher mhf_place_launcher_cli)
+endif()
 
 # The launcher starts each game's program from its own folder, so building the launcher also builds every game program
 # that exists (a game target exists only when its generated code is configured) and places it (with its fonts) next to the launcher.
@@ -322,7 +343,7 @@ foreach(game IN LISTS MHF_GAMES)
     if(TARGET ${game})
         set(_place_commands
             COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:${game}> $<TARGET_FILE_DIR:mhf_launcher>
-            COMMAND ${CMAKE_COMMAND} -E copy_directory $<TARGET_FILE_DIR:${game}>/fonts $<TARGET_FILE_DIR:mhf_launcher>/fonts)
+            COMMAND ${CMAKE_COMMAND} -E copy_directory $<TARGET_FILE_DIR:${game}>/fonts ${_launcher_resources}/fonts)
         if(WIN32 AND MHF_FFMPEG_WINDOWS_DLL_FILES) # the game loads FFmpeg from its own folder, which is this one now
             list(APPEND _place_commands
                 COMMAND ${CMAKE_COMMAND} -E copy_if_different ${MHF_FFMPEG_WINDOWS_DLL_FILES} $<TARGET_FILE_DIR:mhf_launcher>)
@@ -338,10 +359,21 @@ endforeach()
 if(TARGET mhf_3ds_play)
     add_custom_target(mhf_place_3ds
         COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:mhf_3ds_play> $<TARGET_FILE_DIR:mhf_launcher>
+        COMMAND ${CMAKE_COMMAND} -E copy_directory $<TARGET_FILE_DIR:mhf_3ds_play>/fonts ${_launcher_resources}/fonts
         DEPENDS mhf_3ds_play
         COMMENT "Placing the 3DS runtime next to the launcher"
         VERBATIM)
     add_dependencies(mhf_launcher mhf_place_3ds)
+    foreach(game IN LISTS MHF_GAMES)
+        if(TARGET mhf_place_${game})
+            add_dependencies(mhf_place_${game} mhf_place_3ds)
+        endif()
+    endforeach()
+endif()
+
+# The macOS application contains its launcher, built game programs and runtime resources.
+if(APPLE)
+    install(TARGETS mhf_launcher BUNDLE DESTINATION .)
 endif()
 
 # ------------------------------------------------------------------ install (Linux)
@@ -384,6 +416,8 @@ if(MHF_BUILD_TESTS)
     target_link_libraries(test_launcher PRIVATE mhf_core mhf_achievements mhf_psp_tools mhf_3ds_tools mhf_webview mhf_prx mhf_texture_pack mhf_mods mhf_stb_image)
     if(WIN32)
         target_link_libraries(test_launcher PRIVATE comdlg32 dwmapi bcrypt crypt32 shell32 ole32) # platform.cpp, data_dir.cpp
+    elseif(APPLE)
+        target_compile_definitions(test_launcher PRIVATE MHF_NO_GTK)
     endif()
     target_compile_definitions(test_launcher PRIVATE MHF_VERSION_STRING="${PROJECT_VERSION}")
     add_test(NAME launcher_core COMMAND test_launcher)

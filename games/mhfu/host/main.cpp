@@ -2113,17 +2113,22 @@ void on_adhoc_message(Runtime &rt, const std::array<std::uint8_t, 6> &source, st
 // Each frame in the hall (a0 the lobby object): a hunter whose equipment changed leaves its slot and arrives again.
 // The hub test's own log (hub-test.log next to the game), as two games on one PC share game.log.
 void hub_log(const char *format, ...) {
+#if !defined(__APPLE__)
     static std::FILE *file = std::fopen("hub-test.log", "a");
+#endif
     char line[512];
     va_list args;
     va_start(args, format);
     std::vsnprintf(line, sizeof line, format, args);
     va_end(args);
     std::fputs(line, stderr);
+#if !defined(__APPLE__)
+    // macOS may run in a signed bundle's Resources directory. Its launcher captures stderr in the user's data folder.
     if (file != nullptr) {
         std::fputs(line, file);
         std::fflush(file);
     }
+#endif
 }
 
 void hub_clone_test(Runtime &rt, Context &ctx) {
