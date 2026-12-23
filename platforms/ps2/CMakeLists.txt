@@ -2,6 +2,11 @@
 if(NOT MHF_WITH_SDL OR ANDROID)
     return()
 endif()
+# Its runtime and the recompiled game use SSE/AVX2 intrinsics: no PS2 program on an ARM host (Apple Silicon included).
+if(CMAKE_OSX_ARCHITECTURES MATCHES "arm64" OR CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm64|aarch64|ARM64)$")
+    message(STATUS "mhf: PlayStation 2 platform skipped on ARM (x86-64 only)")
+    return()
+endif()
 
 add_subdirectory(${PROJECT_SOURCE_DIR}/third_party/ps2recomp ${PROJECT_BINARY_DIR}/third_party/ps2recomp)
 
