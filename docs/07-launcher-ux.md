@@ -39,7 +39,7 @@ WebKitGTK on Linux/Deck) through the header-only `webview` library (MIT). Qt was
 - **Regions (2026-10-26)**: every region of a game is its own program, because the recompiled code is the release's own:
   `mhfu` for Europe, `mhfu-us` for North America and `mhfu-jp` for Japan (CMake `MHF_MHFU_PROGRAM_NAME`;
   `package_release.py --game-us`, `--game-jp`), and the same for Freedom (`mhf1`...) and Freedom 2 (`mhf2`, `mhf2-us`).
-  Portable 3rd has one, `mhp3-jp`, for its original and its English copies.
+  Portable 3rd has one, `mhp3-jp`, for its original and its English copies, and Dos `mhdos-en`, for the English one.
   `plan_launch` picks the program by the disc of the chosen copy and names the one that is missing. With several copies in
   the library, the Library chooses which one Home, Game settings, Play and the save import work on (`mhf_selectGame`,
   stored as `selectedDisc` in `launcher.json`); Remove deletes only that copy.
@@ -93,7 +93,7 @@ WebKitGTK on Linux/Deck) through the header-only `webview` library (MIT). Qt was
 - **Release packaging (2026-10-19, Linux 2026-10-22)**: `scripts/package_release.py` assembles the Windows zip and the Linux
   tarball (launcher, game program, free fonts, licenses and the platform's player README) and refuses anything that looks
   like game data. Windows archives keep `dist/PLAYER_README.txt`; Linux archives use `dist/PLAYER_README_LINUX.txt` and
-  keep the execute permission of the programs (launcher, `mhfu`, `mhfu-us`, `mhfu-jp`, `mhfu-fuc`, `mhf1`, `mhf1-us`, `mhf1-jp`, `mhf1-fdx`, `mhf1-fdx-us`, `mhf1-fdx-jp`, `mhf1-fdx-en`, `mhf2`, `mhf2-us`, `mhp3-jp`, `mhf_3ds_play`).
+  keep the execute permission of the programs (launcher, `mhfu`, `mhfu-us`, `mhfu-jp`, `mhfu-fuc`, `mhf1`, `mhf1-us`, `mhf1-jp`, `mhf1-fdx`, `mhf1-fdx-us`, `mhf1-fdx-jp`, `mhf1-fdx-en`, `mhf2`, `mhf2-us`, `mhp3-jp`, `mhdos-en`, `mhf_3ds_play`).
   `scripts/release/release.py` runs the whole release around it: builds, packages, checks and publishes (the Android app too,
   `19-android.md` §3).
 - **Linux integration**: `cmake --install build/linux-clang --prefix ~/.local` installs the launcher and the game (when it
@@ -280,6 +280,21 @@ OpenGL renderer draws it with the picture; it is hidden while the in-game menu i
   code with "Copy the room code", "Use the room code you copied" (from the clipboard) and "New room code", and a line
   that says when the change applies, and the server. The room and the server the player ends with go back to the
   launcher through the same file as the bindings (`room=`, `server=`).
+
+### Freedom Unite damage display
+
+The launcher and the in-game Game tab offer the same per-copy settings for Europe, North America, Japan and FUComplete. Turning on
+**Damage numbers** reveals the other controls. The launcher reads changes on return from the game. It sends
+the saved preferences on the next launch, including the style and sliders when the master switch is off.
+
+| Setting | Default | Game argument |
+| --- | --- | --- |
+| Damage numbers | Off | `--damage-numbers` |
+| Only my damage | Off | `--damage-only-mine` |
+| Number style | Classic | `--damage-style` (1 Classic, 0 Modern) |
+| Number size | 100% | `--damage-size` (30–300 in steps of 5) |
+| Duration | 900 ms | `--damage-duration` (400–2000 in steps of 100) |
+| Spread | 80% | `--damage-spread` (0–200 in steps of 10) |
 
 ## 4. Bundled toolchain (only for model B; not needed with model A)
 
