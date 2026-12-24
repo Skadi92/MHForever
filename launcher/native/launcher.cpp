@@ -429,6 +429,7 @@ Json default_settings() {
     s["keyQuests"] = false; // a label on the key quests at the quest counters
     s["hallChat"] = false; // the players of an online hall write to each other (T key)
     s["loadouts"] = false; // item sets and equipment set pages from an item box's menu (SELECT)
+    s["hallSoloHp"] = 0; // large monsters' health in offline hall quests, in percent: 0 off, 50, 60, 70 or 80
     s["weaponTree"] = 0; // the smithy's weapon tree: 0 off, 1 the weapons the hunter has discovered, 2 every weapon
     s["fastSupplyBox"] = false; // the supply box takes the next button soon after a take-out
     s["extendedHalls"] = false; // the hub (more than 4 hunters, figurants) in halls of its own
@@ -1940,7 +1941,7 @@ void Launcher::import_game_controls() {
                 // the launcher's own names. Only these settings; apply_settings checks each value.
                 static constexpr std::string_view kGameOptions[] = {"damageNumbers", "damageOnlyMine", "damageStyle",
                                                                     "damageSize", "damageDuration", "damageSpread",
-                                                                    "gatheringAssistance", "holdToGather", "trueWeaponValues", "fastSupplyBox", "fastTransitions", "questReturn", "keyQuests", "loadouts", "weaponTree", "hallChat", "sharpnessGauge", "analogCamera", "pspControls", "scale", "fps",
+                                                                    "gatheringAssistance", "holdToGather", "trueWeaponValues", "fastSupplyBox", "fastTransitions", "questReturn", "keyQuests", "loadouts", "weaponTree", "hallSoloHp", "hallChat", "sharpnessGauge", "analogCamera", "pspControls", "scale", "fps",
                                                                     "analogCameraTurnSpeed", "analogCameraTiltSpeed",
                                                                     "mouseCamera", "mouseCameraSpeed", "textureFilter", "smaa", "fpsCounter", "packMipmaps", "anisotropy",
                                                                     "projectedShadows", "wholeMapShadows", "shadowQuality",
@@ -2330,6 +2331,10 @@ void Launcher::apply_settings(const std::string &disc_id, const Json &partial) {
         if (partial[key].is_bool()) s[key] = partial[key];
     }
     num("weaponTree", 0, 2);
+    if (partial["hallSoloHp"].is_number()) { // one of the choices: 0 off, or 50 to 80 in tens
+        const double hp = partial["hallSoloHp"].as_number();
+        s["hallSoloHp"] = hp <= 0 ? 0.0 : std::clamp(std::round(hp / 10) * 10, 50.0, 80.0);
+    }
     if (partial["weaponTree"].is_bool()) s["weaponTree"] = partial["weaponTree"].as_bool() ? 1 : 0; // a game from before it was a choice
     if (const auto *game = entry_for(disc_id); game && std::string_view(game->game) == "mhfu") {
         for (const char *key : {"damageNumbers", "damageOnlyMine"})
@@ -3189,6 +3194,10 @@ Launcher::LaunchPlan Launcher::plan_launch(const std::string &game_id) {
     if (s["keyQuests"].as_bool()) plan.args.push_back("--key-quests");
     if (s["hallChat"].as_bool()) plan.args.push_back("--hall-chat");
     if (s["loadouts"].as_bool()) plan.args.push_back("--loadouts");
+    if (const double hp = s["hallSoloHp"].as_number(); hp > 0) {
+        plan.args.push_back("--hall-solo-hp");
+        plan.args.push_back(std::to_string(static_cast<int>(hp)));
+    }
     if (const double tree = s["weaponTree"].as_number(); tree != 0) plan.args.push_back(tree == 1 ? "--weapon-tree" : "--weapon-tree-all");
     if (s["fpsCounter"].as_bool()) plan.args.push_back("--fps-counter");
     if (s["fastSupplyBox"].as_bool()) plan.args.push_back("--fast-supply-box");

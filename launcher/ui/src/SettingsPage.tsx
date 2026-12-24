@@ -62,6 +62,7 @@ function Volume({ id, label, value, onCommit }: { id: string; label: string; val
 }
 
 const weaponTrees = ['Off', 'Discovered only', 'Show all']; // the setting is the place in this list
+const hallSoloHps = [0, 50, 60, 70, 80]; // the setting's values, in percent
 
 // A numeric setting with its unit and help line.
 function NumericSlider({ id, label, help, min, max, step, value, onCommit, unit = '%' }: {
@@ -949,6 +950,15 @@ export function GameSettingsPage({ state, onChange, onChangeCopy, onRemoveCopy, 
             <span className="pill" style={{ transform: `translateX(${(s.weaponTree ?? 0) * 100}%)` }} />
             {weaponTrees.map((name, n) => (
               <button key={name} className={(s.weaponTree ?? 0) === n ? 'on' : ''} role="radio" aria-checked={(s.weaponTree ?? 0) === n} onClick={() => onChange({ weaponTree: n })}>{name}</button>
+            ))}
+          </div>
+        </div>
+        <div className="srow">
+          <div className="slabel"><b>Offline hall: monster health</b><span>In offline Gathering Hall quests, which are made for four hunters, large monsters have this part of their health. Online quests and the village's are not changed.</span></div>
+          <div className="seg wide" role="radiogroup" aria-label="Offline hall: monster health" style={{ '--n': hallSoloHps.length } as CSSProperties}>
+            <span className="pill" style={{ transform: `translateX(${Math.max(0, hallSoloHps.indexOf(s.hallSoloHp ?? 0)) * 100}%)` }} />
+            {hallSoloHps.map((hp) => (
+              <button key={hp} className={(s.hallSoloHp ?? 0) === hp ? 'on' : ''} role="radio" aria-checked={(s.hallSoloHp ?? 0) === hp} onClick={() => onChange({ hallSoloHp: hp })}>{hp ? `${hp}%` : 'Off'}</button>
             ))}
           </div>
         </div>

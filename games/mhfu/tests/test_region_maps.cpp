@@ -109,7 +109,7 @@ void check_release(const std::string &disc_id, const std::vector<std::string> &o
     std::set<std::string> damage_patches;
     std::set<std::uint32_t> damage_addresses;
     bool pad_updated = false, key_quest_title = false;
-    std::set<std::string> smithy_patches, camera_patches, aspect_patches, gathering_patches, hall_patches, box_patches, tree_patches, return_patches;
+    std::set<std::string> smithy_patches, camera_patches, aspect_patches, gathering_patches, hall_patches, box_patches, tree_patches, return_patches, hp_patches;
     for (const auto &p : mhf::psp::recomp::region_patches(map_path)) {
         if (p.patch.name.starts_with("mh_smithy_")) {
             MHF_CHECK(p.module == "lobby_task.ovl");
@@ -148,6 +148,11 @@ void check_release(const std::string &disc_id, const std::vector<std::string> &o
             // --quest-return: the countdown and the quest's Start menu.
             MHF_CHECK(p.module == "executable" && p.patch.kind == mhf::psp::recomp::InstructionPatch::Kind::Call);
             return_patches.insert(p.patch.name);
+        } else if (p.patch.name.starts_with("mh_monster_hp_")) {
+            // --hall-solo-hp: game_task's hp(unit, stat).
+            MHF_CHECK(p.module == "game_task.ovl" && p.patch.kind == mhf::psp::recomp::InstructionPatch::Kind::Call);
+            MHF_CHECK(in_overlay("game_task.ovl", p.address));
+            hp_patches.insert(p.patch.name);
         } else if (p.patch.name.starts_with("mh_gathering_")) {
             MHF_CHECK(p.module == "executable" && p.patch.kind == mhf::psp::recomp::InstructionPatch::Kind::Call);
             gathering_patches.insert(p.patch.name);
@@ -162,6 +167,9 @@ void check_release(const std::string &disc_id, const std::vector<std::string> &o
               std::set<std::string>({"mh_quest_return_countdown", "mh_quest_return_menu_draw", "mh_quest_return_menu_input"}));
     MHF_CHECK(entries.contains("mh_quest_return_timer_offset") && entries.at("mh_quest_return_timer_offset").has_value());
     MHF_CHECK(gathering_patches == std::set<std::string>{"mh_gathering_prompt_update"});
+    MHF_CHECK(hp_patches == std::set<std::string>({"mh_monster_hp_entry", "mh_monster_hp_scale"}));
+    for (const char *name : {"mh_monster_species", "mh_quest_object"})
+        MHF_CHECK(entries.contains(name) && entries.at(name).value_or(0) != 0);
     MHF_CHECK(box_patches.empty() ||
               box_patches == std::set<std::string>({"mh_box_buttons", "mh_box_draw", "mh_box_menu_buttons", "mh_box_guide_frame", "mh_box_guide_lines", "mh_box_menu_drawn"}));
     MHF_CHECK(tree_patches.empty() ||

@@ -290,6 +290,9 @@ mh_key_quest_print = 0x0889198C # font, x, y, shadow colour, text colour, text, 
 mh_key_quest_language_sys = 0x08A632C0 # pointer to the object holding the selected quest text language
 mh_key_quest_language_offset = 0xF7A574 # u32 language index in the quest text tables
 
+# --hall-solo-hp: large monsters' health in offline hall quests (hall_hp.hpp)
+mh_monster_species = 0x09BB8AB0 # 0x1D0 bytes per monster (unit +0x1E8): health s16 at +0x100, stat set s8 at +0x14F (0 small monsters)
+mh_quest_object    = 0x08A62D9C # the quest object*: its file at +0x50 (the quest's ID u16 at +0x64), stat table u8 at +0x116
 mh_quest_return_timer_offset = 0x710 # in the quest object, frames left before the return to the village
 mh_loading_screen_on = 0x2930C # offset in FileSys of the u8 set while the "Now Loading" screen is drawn
 mh_task_overlay_code = 0x09A5F500 # in the code of whichever task overlay is loaded (the village, a quest, the Training School)
@@ -350,6 +353,8 @@ mh_pad_updated = "executable 0x0888FD64 call"
 # --quest-return (found 2026-12-20): the return countdown and the quest's Start menu (the village has another one).
 mh_key_quest_title = "lobby_task.ovl 0x09A8CE7C call" # the counter draws the quest title, s4 the quest header
 
+mh_monster_hp_entry = "game_task.ovl 0x09AC9120 call" # hp(unit, stat) of game_task: a0 the unit, a1 the stat (0 health)
+mh_monster_hp_scale = "game_task.ovl 0x09AC91B0 call" # its trunc.w.s: f0 the value, base x the quest row's multiplier
 mh_quest_return_countdown  = "executable 0x0886B494 call" # before the countdown's step, s1 the quest object
 mh_quest_return_menu_draw  = "executable 0x08818F30 call" # before an entry's text is drawn, s2 its row, a3 its colour, v0 its label
 mh_quest_return_menu_input = "executable 0x08848E44 call" # the cursor has moved, s1 the Cockpit, s0 the buttons

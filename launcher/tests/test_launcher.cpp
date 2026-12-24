@@ -293,6 +293,21 @@ int main(int argc, char **argv) {
         weapon_tree["weaponTree"] = 9;
         l.set_settings(weapon_tree);
         CHECK(l.state()["settings"]["weaponTree"].as_number() == 2);
+        // Offline hall monster health: 0 off (the default), else 50 to 80 in tens.
+        CHECK(l.state()["settings"]["hallSoloHp"].as_number(-1) == 0);
+        Json hall_hp;
+        hall_hp["hallSoloHp"] = 60;
+        l.set_settings(hall_hp);
+        CHECK(l.state()["settings"]["hallSoloHp"].as_number() == 60);
+        hall_hp["hallSoloHp"] = 23;
+        l.set_settings(hall_hp);
+        CHECK(l.state()["settings"]["hallSoloHp"].as_number() == 50);
+        hall_hp["hallSoloHp"] = "half";
+        l.set_settings(hall_hp);
+        CHECK(l.state()["settings"]["hallSoloHp"].as_number() == 50);
+        hall_hp["hallSoloHp"] = 0;
+        l.set_settings(hall_hp);
+        CHECK(l.state()["settings"]["hallSoloHp"].as_number(-1) == 0);
         CHECK(!l.state()["settings"]["questReturn"].as_bool(true));
         Json quest_return;
         quest_return["questReturn"] = true;

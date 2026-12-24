@@ -3,7 +3,7 @@
 // usage: mhfu --iso <image.iso> --exe <decrypted executable> [--trace] [--memstick <dir>]
 //             [--window] [--auto-dialogs] [--dump-frames <dir> [--dump-every N] [--dump-from S]] [--seconds S] [--quiet-overlays]
 //             [--input "<seconds>:<button>,..."] [--name <text>] [--software] [--renderer gl|vulkan] [--scale N] [--fullscreen]
-//             [--texture-filter auto|linear|nearest] [--smaa] [--texture-pack <folder> [--pack-mipmaps] [--anisotropy 1|2|4|8|16]] [--fps 30..180] [--fps-counter] [--hud-size 50-100] [--widescreen] [--true-weapon-values] [--fast-supply-box] [--fast-transitions] [--quest-return] [--key-quests] [--loadouts] [--weapon-tree | --weapon-tree-all] [--hall-chat] [--hall-change-equipment] [--hall-felyne-meal]
+//             [--texture-filter auto|linear|nearest] [--smaa] [--texture-pack <folder> [--pack-mipmaps] [--anisotropy 1|2|4|8|16]] [--fps 30..180] [--fps-counter] [--hud-size 50-100] [--widescreen] [--true-weapon-values] [--fast-supply-box] [--fast-transitions] [--quest-return] [--hall-solo-hp 50|60|70|80] [--key-quests] [--loadouts] [--weapon-tree | --weapon-tree-all] [--hall-chat] [--hall-change-equipment] [--hall-felyne-meal]
 //             [--sharpness-gauge] [--extract-wiki <file>]
 //             [--mod <folder>]... [--mods-report <file>] [--extract-files <folder> [--files 12,40-52]]
 //             [--damage-numbers] [--damage-only-mine] [--damage-style 0|1] [--damage-size N] [--damage-duration MS] [--damage-spread N]
@@ -27,6 +27,7 @@
 #include "key_quests.hpp"
 #include "mods.hpp"
 #include "quest_return.hpp"
+#include "hall_hp.hpp"
 #include "wiki_extract.hpp"
 #include "texture_images.hpp"
 #include "texture_pack.hpp"
@@ -3641,6 +3642,7 @@ int main(int argc, char **argv) {
     bool projected_shadows = false, whole_map_shadows = true;
     int shadow_quality = 0, shadow_darkness = 50;
     bool true_weapon_values = false; // --true-weapon-values: menus show attack and element without display multipliers
+    int hall_solo_hp = 0; // --hall-solo-hp <percent>: large monsters' health in offline hall quests, 0 off (hall_hp.hpp)
     bool quest_return = false; // --quest-return: "Return from Quest" in the Start menu once a solo quest is done
     bool key_quests = false; // --key-quests: a label on the key quests at the quest counters
     bool fast_transitions = false; // --fast-transitions: no waiting between frames on the black and loading screens
@@ -3713,6 +3715,7 @@ int main(int argc, char **argv) {
         else if (a == "--shadow-darkness" && i + 1 < argc) shadow_darkness = std::clamp(std::stoi(argv[++i]), 0, 100);
         else if (a == "--true-weapon-values") true_weapon_values = true; // enhancement, off by default
         else if (a == "--quest-return") quest_return = true; // enhancement, off by default
+        else if (a == "--hall-solo-hp" && i + 1 < argc) hall_solo_hp = mhf::mhfu::hall_hp_choice(std::atoi(argv[++i])); // off by default
         else if (a == "--key-quests") key_quests = true; // enhancement, off by default
         else if (a == "--fast-transitions") fast_transitions = true; // enhancement, off by default
         else if (a == "--hall-chat") hall_chat = true;               // enhancement, off by default
@@ -3840,6 +3843,7 @@ int main(int argc, char **argv) {
         mhf::mhfu::set_key_quests(key_quests);
         mhf::mhfu::attach_quest_return(runtime);
         mhf::mhfu::set_quest_return(quest_return);
+        mhf::mhfu::attach_hall_hp(runtime, hall_solo_hp);
         if (!mod_folders.empty()) apply_mods(runtime, mod_folders, mods_report, mhf::psp::generated::mhfu_programs()[0]->code_end, exe, modded, data_offset);
         read_display_multipliers(runtime);
         g_true_weapon_values = true_weapon_values;
@@ -4184,6 +4188,13 @@ int main(int argc, char **argv) {
                                           "Shortens the black and loading screens in the village, the farm, the offline hall and solo quests.",
                                           false, g_fast_transitions ? 1 : 0, 0, 1, 1, "",
                                           [](int v) { g_fast_transitions = v != 0; }});
+            }
+            if (mhf::mhfu::kHallHpMapped) {
+                frontend.add_game_option({"hallSoloHp", "Offline hall: monster health",
+                                          "Large monsters of offline Gathering Hall quests have this part of their health. Monsters already out keep theirs.",
+                                          false, hall_solo_hp, 0, 80, 10, "",
+                                          [](int v) { mhf::mhfu::set_hall_hp(v); },
+                                          {{0, "Off"}, {50, "50%"}, {60, "60%"}, {70, "70%"}, {80, "80%"}}});
             }
             if (mhf::mhfu::kQuestReturnMapped) {
                 frontend.add_game_option({"questReturn", "Return from Quest",
