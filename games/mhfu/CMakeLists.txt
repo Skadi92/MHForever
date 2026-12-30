@@ -75,6 +75,10 @@ if(MHF_BUILD_TESTS)
     target_include_directories(test_mhfu_weapon_tree PRIVATE host ${PROJECT_SOURCE_DIR}/tests/support)
     mhf_target_warnings(test_mhfu_weapon_tree)
     add_test(NAME mhfu_weapon_tree COMMAND test_mhfu_weapon_tree)
+    add_executable(test_mhfu_pokke_night tests/test_pokke_night.cpp host/pokke_night_logic.cpp)
+    target_include_directories(test_mhfu_pokke_night PRIVATE host ${PROJECT_SOURCE_DIR}/tests/support)
+    mhf_target_warnings(test_mhfu_pokke_night)
+    add_test(NAME mhfu_pokke_night COMMAND test_mhfu_pokke_night)
     add_executable(test_mhfu_sharpness tests/test_sharpness.cpp ../shared/sharpness_logic.cpp)
     target_include_directories(test_mhfu_sharpness PRIVATE host ${PROJECT_SOURCE_DIR}/tests/support)
     mhf_target_warnings(test_mhfu_sharpness)
@@ -116,7 +120,7 @@ foreach(program folder name IN ZIP_LISTS edition_targets edition_folders edition
     mhf_add_game_program(${program} host/main.cpp host/action_state.cpp ../shared/hunter_state.cpp ../shared/analog_camera.cpp
         ../shared/enhancements.cpp ../shared/hall_chat.cpp ../shared/fast_start.cpp ../shared/hold_to_gather.cpp host/horn_songs.cpp host/gathering.cpp ../shared/gathering_logic.cpp host/gathering_art.cpp
         host/gathering_game_art.cpp ../shared/sharpness_gauge.cpp ../shared/sharpness_logic.cpp host/loadouts.cpp host/loadout_logic.cpp
-        host/weapon_tree.cpp host/weapon_tree_logic.cpp host/game_ui.cpp host/quest_return.cpp host/key_quests.cpp)
+        host/weapon_tree.cpp host/weapon_tree_logic.cpp host/game_ui.cpp host/quest_return.cpp host/key_quests.cpp host/pokke_night.cpp host/pokke_night_logic.cpp)
     set_target_properties(${program} PROPERTIES OUTPUT_NAME ${name})
     # The FUComplete program leaves out what FUComplete's own options replace (host/main.cpp, kFucomplete).
     target_compile_definitions(${program} PRIVATE MHF_MHFU_FUC=$<STREQUAL:${name},mhfu-fuc>)

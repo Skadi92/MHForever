@@ -3,7 +3,7 @@
 // usage: mhfu --iso <image.iso> --exe <decrypted executable> [--trace] [--memstick <dir>]
 //             [--window] [--auto-dialogs] [--dump-frames <dir> [--dump-every N] [--dump-from S]] [--seconds S] [--quiet-overlays]
 //             [--input "<seconds>:<button>,..."] [--name <text>] [--software] [--renderer gl|vulkan] [--scale N] [--fullscreen]
-//             [--texture-filter auto|linear|nearest] [--smaa] [--texture-pack <folder> [--pack-mipmaps] [--anisotropy 1|2|4|8|16]] [--fps 30..180] [--fps-counter] [--hud-size 50-100] [--widescreen] [--true-weapon-values] [--fast-supply-box] [--fast-transitions] [--quest-return] [--key-quests] [--loadouts] [--weapon-tree | --weapon-tree-all] [--hall-chat] [--hall-change-equipment] [--hall-felyne-meal]
+//             [--texture-filter auto|linear|nearest] [--smaa] [--texture-pack <folder> [--pack-mipmaps] [--anisotropy 1|2|4|8|16]] [--fps 30..180] [--fps-counter] [--hud-size 50-100] [--widescreen] [--true-weapon-values] [--fast-supply-box] [--fast-transitions] [--quest-return] [--pokke-night | --pokke-night-always] [--key-quests] [--loadouts] [--weapon-tree | --weapon-tree-all] [--hall-chat] [--hall-change-equipment] [--hall-felyne-meal]
 //             [--sharpness-gauge] [--extract-wiki <file>]
 //             [--damage-numbers] [--damage-only-mine] [--damage-style 0|1] [--damage-size N] [--damage-duration MS] [--damage-spread N]
 //             [--smithy-browse [--smithy-layout]]
@@ -28,6 +28,7 @@
 #include "gathering_game_art.hpp"
 #include "data_bin.hpp"
 #include "key_quests.hpp"
+#include "pokke_night.hpp"
 #include "quest_return.hpp"
 #include "wiki_extract.hpp"
 #include "texture_images.hpp"
@@ -1276,6 +1277,7 @@ int main(int argc, char **argv) {
     bool projected_shadows = false, whole_map_shadows = true;
     int shadow_quality = 0, shadow_darkness = 50;
     bool true_weapon_values = false; // --true-weapon-values: menus show attack and element without display multipliers
+    auto pokke_night = mhf::mhfu::PokkeNight::off; // --pokke-night, --pokke-night-always: Pokke Village by night (pokke_night.hpp)
     bool quest_return = false; // --quest-return: "Return from Quest" in the Start menu once a solo quest is done
     bool key_quests = false; // --key-quests: a label on the key quests at the quest counters
     bool fast_transitions = false; // --fast-transitions: no waiting between frames on the black and loading screens
@@ -1344,6 +1346,8 @@ int main(int argc, char **argv) {
         else if (a == "--shadow-quality" && i + 1 < argc) shadow_quality = std::clamp(std::stoi(argv[++i]), 0, 2);
         else if (a == "--shadow-darkness" && i + 1 < argc) shadow_darkness = std::clamp(std::stoi(argv[++i]), 0, 100);
         else if (a == "--true-weapon-values") true_weapon_values = true; // enhancement, off by default
+        else if (a == "--pokke-night") pokke_night = mhf::mhfu::PokkeNight::sometimes; // enhancement, off by default
+        else if (a == "--pokke-night-always") pokke_night = mhf::mhfu::PokkeNight::always;
         else if (a == "--quest-return") quest_return = true; // enhancement, off by default
         else if (a == "--key-quests") key_quests = true; // enhancement, off by default
         else if (a == "--fast-transitions") fast_transitions = true; // enhancement, off by default
@@ -1437,6 +1441,7 @@ int main(int argc, char **argv) {
         mhf::mhfu::set_key_quests(key_quests);
         mhf::mhfu::attach_quest_return(runtime);
         mhf::mhfu::set_quest_return(quest_return);
+        mhf::mhfu::attach_pokke_night(runtime, options.memstick_root / "MHForever" / "pokke-night.wav", pokke_night);
         read_display_multipliers(runtime);
         g_true_weapon_values = true_weapon_values;
         const auto programs = mhf::psp::generated::mhfu_programs();
@@ -1722,6 +1727,13 @@ int main(int argc, char **argv) {
                                           "Once a solo quest is done, the Start menu's last entry goes to the rewards without the wait.",
                                           false, quest_return ? 1 : 0, 0, 1, 1, "",
                                           [](int v) { mhf::mhfu::set_quest_return(v != 0); }});
+            }
+            if (mhf::mhfu::pokke_night_mapped()) {
+                frontend.add_enhancement("Village and hall", {"pokkeNight", "Pokke by night",
+                                          "The village and its places by night: one time in three after a quest or a night's sleep, or always. Shows at the next door.",
+                                          false, static_cast<int>(pokke_night), 0, 2, 1, "",
+                                          [](int v) { mhf::mhfu::set_pokke_night(static_cast<mhf::mhfu::PokkeNight>(v)); },
+                                          {{0, "Off"}, {1, "Sometimes"}, {2, "Always"}}});
             }
             if (mhf::mhfu::kKeyQuestsMapped) {
                 frontend.add_enhancement("Village and hall", {"keyQuests", "Key quest labels",

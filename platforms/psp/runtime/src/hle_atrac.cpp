@@ -181,6 +181,8 @@ public:
         return 0;
     }
 
+    void set_other(Runtime::OtherTrack other) { other_ = std::move(other); }
+
     int samples_per_frame() const { return samples_per_frame_; }
     int end_sample() const { return end_sample_; }
     int loop_start() const { return loop_start_; }
@@ -208,9 +210,16 @@ public:
         const bool looping = loop_num_ != 0 && loop_end_ >= 0;
         const int last = looping ? loop_end_ : end_sample_;
         const int count = std::clamp(last - position_ + 1, 0, samples_per_frame_);
+        const bool other = other_.samples && other_.playing();
+        if (!other) other_at_ = 0;
         for (int i = 0; i < count; ++i) {
             std::int16_t left = 0, right = 0;
             sample(position_ + i + full_offset_, left, right);
+            if (other) {
+                left = (*other_.samples)[other_at_];
+                right = (*other_.samples)[other_at_ + 1u];
+                other_at_ = other_at_ + 3u < other_.samples->size() ? other_at_ + 2u : 0u;
+            }
             if (volume < 100) {
                 left = static_cast<std::int16_t>(left * volume / 100);
                 right = static_cast<std::int16_t>(right * volume / 100);
@@ -298,6 +307,8 @@ private:
         (void)decode_codec_frame(&file_[at], bytes_per_frame_, pcm_.data());
     }
 
+    Runtime::OtherTrack other_;
+    std::size_t other_at_{}; // the next of its samples; from the first each time it takes over
     std::vector<std::uint8_t> file_;
     std::uint32_t buffer_{}, file_size_{}, data_offset_{}, data_end_{};
     bool plus_{true};
@@ -345,6 +356,9 @@ void AtracSetDataAndGetID(Runtime &rt, Context &ctx) {
         std::fprintf(stderr, "[hle] sceAtracSetDataAndGetID: unsupported data at %08X (%08X)\n", arg(ctx, 0), error);
         ret(ctx, error);
         return;
+    }
+    if (const auto &replacement = rt.track_replacement()) {
+        if (auto other = replacement(rt, arg(ctx, 0), arg(ctx, 1)); other.samples && other.samples->size() >= 2 && other.playing) t->set_other(std::move(other));
     }
     g_tracks[static_cast<std::size_t>(id)] = std::move(t);
     ret(ctx, static_cast<std::uint32_t>(id));

@@ -232,6 +232,16 @@ public:
         options_.music_volume = music;
         options_.sfx_volume = sfx;
     }
+    // Other music for an ATRAC track the game plays: 44.1 kHz stereo samples, from the first to the last and round again
+    // while `playing` says so, the track's own otherwise. The game sees its track go on either way.
+    struct OtherTrack {
+        std::shared_ptr<const std::vector<std::int16_t>> samples; // null: none
+        std::function<bool()> playing;
+    };
+    // Asked when the game opens a track of `size` bytes at `data`. From the game's thread. Set before run().
+    using TrackReplacement = std::function<OtherTrack(Runtime &, std::uint32_t data, std::uint32_t size)>;
+    void set_track_replacement(TrackReplacement replacement) { track_replacement_ = std::move(replacement); }
+    [[nodiscard]] const TrackReplacement &track_replacement() const noexcept { return track_replacement_; }
     void exit_program_from_host(int code);
     // Online play: the private room the game's next scan and next join use, "" for the public halls
     // (docs/14-rooms-and-friends.md section 3.4). A code that is not valid means the public halls. Changing it never
@@ -295,6 +305,7 @@ private:
     std::atomic<std::uint64_t> frames_{0};
     std::function<void()> frame_hook_;
     std::function<void()> pause_hook_;
+    TrackReplacement track_replacement_;
     std::atomic<std::uint64_t> imports_{0};
     std::atomic<const char *> last_import_{nullptr};
     std::vector<FunctionEntry> functions_; // sorted by address (main modules)

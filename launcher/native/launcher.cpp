@@ -598,6 +598,7 @@ Json default_settings() {
     s["widescreen"] = false; // the 3D fills a window wider than the PSP's screen (the in-game menu changes it too)
     s["trueWeaponValues"] = false; // menus show attack and element without the game's display multipliers
     s["fastTransitions"] = false; // the black and loading screens outside quests run without waiting
+    s["pokkeNight"] = 0; // Pokke Village by night: 0 off, 1 one time in three after a quest or a sleep, 2 always
     s["questReturn"] = false; // "Return from Quest" in the Start menu once a solo quest is done
     s["keyQuests"] = false; // a label on the key quests at the quest counters
     s["hallChat"] = false; // the players of an online hall write to each other (T key)
@@ -2526,7 +2527,7 @@ void Launcher::import_game_controls() {
                 // the launcher's own names. Only these settings; apply_settings checks each value.
                 static constexpr std::string_view kGameOptions[] = {"damageNumbers", "damageOnlyMine", "damageStyle",
                                                                     "damageSize", "damageDuration", "damageSpread",
-                                                                    "gatheringAssistance", "holdToGather", "trueWeaponValues", "fastSupplyBox", "fastTransitions", "questReturn", "keyQuests", "loadouts", "weaponTree", "hallChat", "sharpnessGauge", "analogCamera", "pspControls", "scale", "fps",
+                                                                    "gatheringAssistance", "holdToGather", "trueWeaponValues", "fastSupplyBox", "fastTransitions", "questReturn", "keyQuests", "loadouts", "weaponTree", "pokkeNight", "hallChat", "sharpnessGauge", "analogCamera", "pspControls", "scale", "fps",
                                                                     "analogCameraTurnSpeed", "analogCameraTiltSpeed",
                                                                     "mouseCamera", "mouseCameraSpeed", "textureFilter", "smaa", "fpsCounter", "packMipmaps", "anisotropy",
                                                                     "projectedShadows", "wholeMapShadows", "shadowQuality",
@@ -2926,6 +2927,7 @@ void Launcher::apply_settings(const std::string &disc_id, const Json &partial) {
         if (partial[key].is_bool()) s[key] = partial[key];
     }
     num("weaponTree", 0, 2);
+    num("pokkeNight", 0, 2);
     if (partial["weaponTree"].is_bool()) s["weaponTree"] = partial["weaponTree"].as_bool() ? 1 : 0; // a game from before it was a choice
     if (const auto *game = entry_for(disc_id); game && has_damage_numbers(*game)) {
         for (const char *key : {"damageNumbers", "damageOnlyMine"})
@@ -3834,6 +3836,7 @@ Launcher::LaunchPlan Launcher::plan_launch(const std::string &game_id) {
     if (s["hallChat"].as_bool()) plan.args.push_back("--hall-chat");
     if (s["loadouts"].as_bool()) plan.args.push_back("--loadouts");
     if (const double tree = s["weaponTree"].as_number(); tree != 0) plan.args.push_back(tree == 1 ? "--weapon-tree" : "--weapon-tree-all");
+    if (const double hour = s["pokkeNight"].as_number(); hour != 0) plan.args.push_back(hour == 1 ? "--pokke-night" : "--pokke-night-always");
     if (s["fpsCounter"].as_bool()) plan.args.push_back("--fps-counter");
     if (s["fastSupplyBox"].as_bool()) plan.args.push_back("--fast-supply-box");
     if (s["hallChangeEquipment"].as_bool()) plan.args.push_back("--hall-change-equipment");

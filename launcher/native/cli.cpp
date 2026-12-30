@@ -34,7 +34,7 @@ constexpr const char *kBoolSettings[] = {"damageNumbers", "damageOnlyMine",
 constexpr const char *kNumberSettings[] = {"damageStyle", "damageSize", "damageDuration", "damageSpread",
                                            "scale", "fps", "frameCap", "hudSize", "musicVolume", "sfxVolume",
                                            "analogCameraTurnSpeed", "analogCameraTiltSpeed", "mouseCameraSpeed", "anisotropy",
-                                           "shadowQuality", "shadowDarkness", "renderScale", "weaponTree", "volume"};
+                                           "shadowQuality", "shadowDarkness", "renderScale", "weaponTree", "pokkeNight", "volume"};
 
 bool is_launcher_only_setting(const std::string &name) {
     return name == "useCustomArt" || name == "showGameIcon" || name == "autoFetchArtwork" || name == "steamGridDbApiKey" ||
@@ -58,6 +58,7 @@ void usage() {
                  "        scale 1-10, fps 30-180, hudSize 50-100, musicVolume 0-100, sfxVolume 0-100,\n"
                  "        anisotropy 1 (off), 2, 4, 8 or 16 (texture packs), shadowQuality 0-2, shadowDarkness 0-100,\n"
                  "        weaponTree 0 (off), 1 (the weapons discovered) or 2 (every weapon),\n"
+                 "        pokkeNight 0 (off), 1 (sometimes) or 2 (always),\n"
                  "        Dos: pspControls true or false, volume 0-100 (4 Ultimate's too)\n"
                  "        renderScale 1-8, or 0 to match the display (4 Ultimate; scale is its window's size)\n"
                  "        frameCap 30 or 60 (3 Ultimate, 4 Ultimate)\n"

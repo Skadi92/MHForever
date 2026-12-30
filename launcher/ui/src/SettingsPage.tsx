@@ -70,6 +70,7 @@ function Volume({ id, label, value, onCommit }: { id: string; label: string; val
   );
 }
 
+const pokkeNights = ['Off', 'Sometimes', 'Always']; // the setting is the place in this list
 const weaponTrees = ['Off', 'Discovered only', 'Show all']; // the setting is the place in this list
 
 // A numeric setting with its unit and help line.
@@ -841,7 +842,7 @@ export function GameSettingsPage({ state, onChange, onChangeCopy, onRemoveCopy, 
   // The enhancements: what changes how the game is played, in one section with a part for each moment. A game gets the
   // section with its first one.
   const hunting = [s.sharpnessGauge, s.holdToGather, ...(damage ? [s.damageNumbers] : []), ...(enhanced ? [s.gatheringAssistance, s.hornSongs] : [])];
-  const village = enhanced ? [s.loadouts, s.questReturn, s.keyQuests, s.hallChat, s.hallChangeEquipment, s.hallFelyneMeal] : shared ? [s.hallChat] : [];
+  const village = enhanced ? [!!s.pokkeNight, s.loadouts, s.questReturn, s.keyQuests, s.hallChat, s.hallChangeEquipment, s.hallFelyneMeal] : shared ? [s.hallChat] : [];
   const smithy = enhanced ? [!!s.weaponTree, s.smithyBrowse, s.trueWeaponValues] : [];
   const start = [s.skipIntro, s.fastTransitions, s.fastSupplyBox];
   const huntingSummary = count(...hunting), villageSummary = count(...village), startSummary = count(...start);
@@ -1068,6 +1069,15 @@ export function GameSettingsPage({ state, onChange, onChangeCopy, onRemoveCopy, 
           {enhanced && <div className="srow">
             <div className="slabel"><b>Item and equipment sets</b><span>SELECT in an item box's menu: item sets that fill the pouch from the Item Box, and names and five pages for the game's equipment sets.</span></div>
             <Toggle on={s.loadouts ?? false} onToggle={() => onChange({ loadouts: !(s.loadouts ?? false) })} label="Item and equipment sets" />
+          </div>}
+          {enhanced && <div className="srow">
+            <div className="slabel"><b>Pokke by night</b><span>The village, your House, the farm, the kitchen and the hall by night: sometimes, after a quest or a night's sleep, or always. Night music of your own: a 44.1 kHz 16-bit stereo WAV named pokke-night.wav, in the MHForever folder of the memory stick.</span></div>
+            <div className="seg wide" role="radiogroup" aria-label="Pokke by night" style={{ '--n': pokkeNights.length } as CSSProperties}>
+              <span className="pill" style={{ transform: `translateX(${(s.pokkeNight ?? 0) * 100}%)` }} />
+              {pokkeNights.map((name, n) => (
+                <button key={name} className={(s.pokkeNight ?? 0) === n ? 'on' : ''} role="radio" aria-checked={(s.pokkeNight ?? 0) === n} onClick={() => onChange({ pokkeNight: n })}>{name}</button>
+              ))}
+            </div>
           </div>}
           {enhanced && <div className="srow">
             <div className="slabel"><b>Return from Quest</b><span>Once a solo quest is done, the last entry of the Start menu goes to the rewards without the wait.</span></div>

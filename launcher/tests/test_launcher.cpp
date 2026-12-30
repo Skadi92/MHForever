@@ -360,6 +360,14 @@ int main(int argc, char **argv) {
         weapon_tree["weaponTree"] = 9;
         l.set_settings(weapon_tree);
         CHECK(l.state()["settings"]["weaponTree"].as_number() == 2);
+        CHECK(l.state()["settings"]["pokkeNight"].as_number(-1) == 0);
+        Json pokke_night;
+        pokke_night["pokkeNight"] = 1;
+        l.set_settings(pokke_night);
+        CHECK(l.state()["settings"]["pokkeNight"].as_number() == 1);
+        pokke_night["pokkeNight"] = 9;
+        l.set_settings(pokke_night);
+        CHECK(l.state()["settings"]["pokkeNight"].as_number() == 2);
         CHECK(!l.state()["settings"]["questReturn"].as_bool(true));
         Json quest_return;
         quest_return["questReturn"] = true;

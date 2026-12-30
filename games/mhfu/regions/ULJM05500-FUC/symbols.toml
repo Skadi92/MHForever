@@ -262,6 +262,14 @@ mh_confirm_button = 0x2000 # the pad button that confirms in the menus, Cross (0
 mh_key_quest_print = 0x0889144C # font, x, y, shadow colour, text colour, text, shadow x, shadow y
 
 mh_quest_return_timer_offset = 0x710 # in the quest object, frames left before the return to the village
+
+# --pokke-night (found 2026-12-30 where Whetstone's signatures, https://github.com/vallode/mhfu-blacksmith, match).
+mh_night_ge_list      = 0x089C70D0 # where the game writes its next GE command
+mh_night_renderer     = 0x089C6CB4 # Renderer*: the view matrix at +0xB80
+mh_night_collision    = 0x09D14FE0 # the stage's collision*: its floor at +0x214
+mh_night_house_door   = 0x09AFED3A # u8 in lobby_task: the flags of the Village's door to the House (8 keeps the loaded pack)
+mh_night_village_door = 0x09AFED4E # the same for the House's door to the Village
+
 mh_loading_screen_on = 0x2920C # offset in FileSys of the u8 set while the "Now Loading" screen is drawn
 mh_task_overlay_code = 0x09A5A780 # in the code of whichever task overlay is loaded (the village, a quest, the Training School)
 
@@ -272,6 +280,18 @@ system_active_overlays  = 0x00F7A3C0 # u16[6] inside System, active DATA.BIN fil
 # move (and paging) while the R panel is open (a test of flag 0x20; immediate 0 never finds it set) and while
 # Info is open (a branch on the Info level, never taken).
 [patches]
+# --pokke-night: a stage's pack is in memory and not read yet (a1 the pack, a2 loaded just now); a layer of the scene
+# is about to be drawn (s5), one of its buckets has been (s4); a character's lights are written, before and after its
+# draw; the bed's dialogs answered (v0); the Training School's pictures have a buffer (v0), then are loaded.
+mh_night_pack          = "executable 0x088C9740 call"
+mh_night_layer         = "executable 0x0884BF0C call"
+mh_night_bucket        = "executable 0x0884BF68 call"
+mh_night_lights_a      = "executable 0x08861174 call"
+mh_night_lights_b      = "executable 0x088614CC call"
+mh_night_bed           = "lobby_task.ovl 0x09AA6B14 call"
+mh_night_school_buffer = "arcade_task.ovl 0x09A5ABBC call"
+mh_night_school_ready  = "arcade_task.ovl 0x09A5AC20 call"
+
 # Observe the flag check at entry (filter by the caller above) and HP immediately before the store.
 # Both call patches preserve the game instruction, even when the option is disabled.
 mh_damage_contact = "game_task.ovl 0x09B628D0 call"
