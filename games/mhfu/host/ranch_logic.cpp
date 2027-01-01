@@ -64,6 +64,32 @@ std::array<std::uint8_t, kPointBytes> point_record(const Point &point) {
     return out;
 }
 
+std::array<std::uint8_t, kWaterBytes> water_list(std::uint32_t address) {
+    constexpr std::uint8_t kScroll = 6;
+    constexpr std::uint16_t kBackwards = 8; // the picture goes toward greater V, which is down the fall
+    std::array<std::uint8_t, kWaterBytes> out{};
+    const auto entry = [&](std::uint32_t k, std::uint8_t mesh, std::uint16_t turn) {
+        const std::uint32_t at = k * kListEntry, scroll = 2 * kListEntry + k * kScrollBytes;
+        out[at] = kScroll;
+        out[at + 2] = kAlphaReference;
+        out[at + 3] = mesh;
+        put16(out, at + 4, static_cast<std::uint16_t>(address + scroll));
+        put16(out, at + 6, static_cast<std::uint16_t>((address + scroll) >> 16));
+        put16(out, scroll, kBackwards);
+        put16(out, scroll + 4, turn); // +2 the same across, 0: not at all
+    };
+    entry(0, kRunningWater, kRunningTurn);
+    entry(1, kStillWater, kStillTurn);
+    return out;
+}
+
+std::uint16_t water_meshes(std::span<const std::uint8_t> pack) {
+    constexpr std::size_t kSecondModel = 4 + 2 * 8, kMeshCount = 0x1C;
+    const std::size_t at = word(pack, kSecondModel) + kMeshCount;
+    const auto meshes = static_cast<std::uint16_t>(pack[at] | pack[at + 1] << 8);
+    return static_cast<std::uint16_t>(meshes > kStillWater ? 2 : meshes > kRunningWater ? 1 : 0);
+}
+
 OwnDoor own_door(std::uint32_t table, std::uint32_t block) {
     OwnDoor out{block, 0};
     while ((static_cast<std::int64_t>(out.address) - static_cast<std::int64_t>(table)) % static_cast<std::int64_t>(kDoorBytes) != 0) out.address += 4;

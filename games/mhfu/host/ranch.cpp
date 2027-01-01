@@ -37,15 +37,16 @@ constexpr std::uint32_t kStageId = 0x288;             // u16 in the stage manage
 constexpr std::uint32_t kStageInfo = 0x28;            // in a stage's vtable: its info
 constexpr std::uint32_t kInfoPoints = 0x10, kInfoExitCount = 0x3D, kInfoPointCount = 0x3E, kInfoSoundCount = 0x3F, kInfoObjectCount = 0x40;
 constexpr std::uint32_t kStageRender = 0x48;          // in the vtable: what it draws: u16 and u16 counts, then the two lists
-constexpr std::uint32_t kListEntry = 8, kAlphaReference = 2, kWaterMesh = 3;
-constexpr std::uint8_t kWaterReference = 8;           // the stage's 0x80 hides what is less than half opaque
+constexpr std::uint32_t kRenderMoving = 2, kRenderScenery = 4, kRenderMovingList = 8;
+constexpr std::uint32_t kEntryReference = 2;          // u8 in an entry of a list: what is less opaque is not drawn
+constexpr std::uint32_t kFades = 4;                   // the scenery's mesh where one ground fades over another
 constexpr std::uint32_t kSquare = 0x8000, kTriangle = 0x1000;
 constexpr char kName[] = "Ranch"; // the same word in the game's five languages
 
 struct State {
     std::vector<std::uint8_t> pack;
     ranch::OwnDoor door;
-    std::uint32_t points = 0, name = 0;
+    std::uint32_t points = 0, name = 0, water = 0;
     bool chosen = false; // Triangle at the Farm's door, this frame
     bool ranch = false;  // the host stage loaded, or about to be, is the ranch
 };
@@ -108,14 +109,21 @@ void on_pack(Runtime &rt, Context &ctx) {
     m.store8(info + kInfoPointCount, 2);
     for (const std::uint32_t count : {kInfoExitCount, kInfoSoundCount, kInfoObjectCount}) m.store8(info + count, 0); // the quest stage's, at its own places
     const std::uint32_t render = call(rt, ctx, m.load32(m.load32(stage) + kStageRender), {stage});
-    if (!m.contains(render, 8) || m.load16(render) <= kWaterMesh) return;
-    const std::uint32_t water = m.load32(render + 4) + kWaterMesh * kListEntry;
-    if (m.contains(water, kListEntry)) m.store8(water + kAlphaReference, kWaterReference);
+    if (!m.contains(render, kRenderMovingList + 4)) return;
+    const std::uint32_t fades = m.load32(render + kRenderScenery) + kFades * ranch::kListEntry;
+    if (m.load16(render) > kFades && m.contains(fades, ranch::kListEntry)) m.store8(fades + kEntryReference, ranch::kAlphaReference);
+    m.store32(render + kRenderMovingList, state.water);
+    m.store16(render + kRenderMoving, ranch::water_meshes(state.pack));
 }
 
-// Which of the town's places a stage is (a1 the map, 0 the town's; a2 the stage): its music, its guide, its people.
+// Which of the town's places a stage is (a1 the map, 0 the town's; a2 the stage): its music, its guide, the list of its people.
 void on_index(Runtime &rt, Context &ctx) {
     if (state.ranch && ctx.gpr[5] == 0 && (ctx.gpr[6] & 0xFFFF) == kHost && rt.overlay_active("_ovl_lobby_task")) ctx.set_gpr(6, kFarm);
+}
+
+// The place's people are about to be made (s4 the stage, s6 how many): the Farm's Felynes stay at the Farm.
+void on_people(Runtime &, Context &ctx) {
+    if (state.ranch && (ctx.gpr[20] & 0xFFFF) == kHost) ctx.set_gpr(22, 0);
 }
 
 // The town has picked the stage's music (s0 the player): the Farm's.
@@ -126,6 +134,20 @@ void on_track(Runtime &rt, Context &ctx) {
         const std::uint32_t farm = *region::mh_ranch_music + kFarm * 4u;
         m.store16(ctx.gpr[16] + 0x0C, m.load16(farm));
         m.store32(ctx.gpr[16] + 0x10, m.load16(farm + 2));
+    }
+}
+
+// "Select destination" looks up which of its lines can be chosen from the place it was opened at (a0, which is the second
+// byte of the menu, s1). The ranch's exit is the Farm's, so the Farm's line is greyed, and choosing it would be taken for
+// a change of hall, as a hall's own line is. The ranch is given a place of its own, from which every line can be chosen.
+void on_destination(Runtime &rt, Context &ctx) {
+    if constexpr (kMapped) {
+        constexpr std::uint32_t kFromFarm = 1, kFromRanch = 15, kAllLines = 4; // 4: the game's row without a greyed line
+        auto &m = rt.memory();
+        if (!state.ranch || m.load16(m.load32(*region::mh_game_sys) + kCurrentStage) != kHost) return;
+        if (ctx.gpr[4] != kFromFarm && ctx.gpr[4] != kFromRanch) return;
+        m.store8(ctx.gpr[17] + 1, kFromRanch);
+        ctx.set_gpr(4, kAllLines);
     }
 }
 
@@ -165,7 +187,7 @@ void attach_ranch(Runtime &rt, const std::filesystem::path &given) {
         state.pack.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
         if (const auto problem = ranch::pack_problem(state.pack)) return off(*problem);
 
-        constexpr std::uint32_t kPoints = 2, kBlock = 2 * ranch::kDoorBytes + kPoints * ranch::kPointBytes + sizeof kName;
+        constexpr std::uint32_t kPoints = 2, kBlock = 2 * ranch::kDoorBytes + kPoints * ranch::kPointBytes + ranch::kWaterBytes + sizeof kName;
         const auto block = rt.allocate_kernel_block("ranch", kBlock);
         if (!block) return off("no memory");
         auto &m = rt.memory();
@@ -174,7 +196,9 @@ void attach_ranch(Runtime &rt, const std::filesystem::path &given) {
         m.copy_in(state.points + ranch::kPointBytes, ranch::point_record({ranch::kPointItemBox, ranch::kItemBox, ranch::kItemBoxRadius, 0}));
         state.door = ranch::own_door(*region::mh_ranch_doors, state.points + kPoints * ranch::kPointBytes);
         m.copy_in(state.door.address, ranch::door_record(kHost, ranch::kEntrance));
-        state.name = state.points + kPoints * ranch::kPointBytes + 2 * ranch::kDoorBytes;
+        state.water = state.points + kPoints * ranch::kPointBytes + 2 * ranch::kDoorBytes;
+        m.copy_in(state.water, ranch::water_list(state.water));
+        state.name = state.water + ranch::kWaterBytes;
         for (std::uint32_t i = 0; i < sizeof kName; ++i) m.store8(state.name + i, static_cast<std::uint8_t>(kName[i]));
 
         rt.register_hook("mh_ranch_buttons", &on_buttons);
@@ -183,6 +207,8 @@ void attach_ranch(Runtime &rt, const std::filesystem::path &given) {
         rt.register_hook("mh_ranch_load", &on_load);
         rt.register_hook("mh_ranch_pack", &on_pack);
         rt.register_hook("mh_ranch_index", &on_index);
+        rt.register_hook("mh_ranch_destination", &on_destination);
+        rt.register_hook("mh_ranch_people", &on_people);
         rt.register_hook("mh_ranch_return", &on_return);
         rt.register_hook("mh_ranch_guide", &on_guide);
         std::fprintf(stderr, "[ranch] on: %s, %zu bytes\n", file.string().c_str(), state.pack.size());
