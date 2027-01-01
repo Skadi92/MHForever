@@ -117,7 +117,7 @@ ROCKS = [
     (6840, 10420, 190, 180, .3, 1), (7170, 10020, 88, 60, .3, 0), (13170, 10080, 200, 190, .3, 1), (12830, 9780, 95, 62, .3, 0), (7150, 8330, 85, 56, .35, 0), (7210, 7850, 75, 52, .35, 1),
     (8560, 7120, 140, 118, .3, 1), (11620, 7230, 165, 130, .3, 1), (11050, 9330, 105, 68, .35, 0), (11420, 7900, 80, 56, .3, 0),
     (8930, 11900, 112, 70, .3, 1), (11050, 11900, 85, 52, .3, 0), (12650, 7560, 110, 84, .3, 1), (8030, 9085, 78, 52, .3, 0), (8575, 9040, 84, 58, .3, 1)]
-STACKS = [(6500, 9000, 250, 400), (6500, 11150, 270, 480), (13450, 10950, 280, 470), (13450, 8900, 230, 380), (10350, 6750, 240, 300), (7400, 7230, 250, 330), (12500, 7000, 240, 420)]
+STACKS = [(6500, 9000, 250, 400), (6500, 11150, 270, 480), (13450, 10950, 280, 470), (10350, 6750, 240, 300), (12500, 7000, 240, 420)]
 STACKS = [(*EDGE.interpolate(EDGE.project(Point(x, z))).coords[0], r, h) for x, z, r, h in STACKS]  # leaning on the cliffs
 PINES = [(6740, 9800, 820), (6690, 9420, 620), (6720, 11420, 900), (6760, 12080, 700), (9290, 12980, 800), (9080, 13250, 620), (10760, 13010, 880), (10980, 13300, 640),
          (13270, 11700, 760), (13300, 9480, 760), (11240, 6830, 820), (13200, 7900, 640), (8880, 6830, 680), (12250, 6960, 600)]
@@ -212,7 +212,7 @@ def height(x, z):
 
 # ------------------------------------------------------------------ ground materials, painted one over the other
 SNOW = [(6990, 9330, 240), (7060, 11800, 250), (7820, 12420, 230), (9000, 6900, 220), (11300, 7060, 240), (13030, 9650, 230), (12700, 12330, 250),
-        (12450, 8750, 210), (12520, 7960, 170), (11860, 8260, 120), (11880, 9010, 120), (12850, 7500, 300), (10780, 12380, 170), (9200, 12560, 150)]
+        (12450, 8750, 210), (12520, 7960, 170), (11870, 8900, 140), (12850, 7500, 300), (10780, 12380, 170), (9200, 12560, 150)]
 LAYERS = ["grass", "path", "mud", "sand", "straw", "rock", "snow"]
 
 
@@ -377,7 +377,7 @@ for k, step in (("path", 270), ("sand", 270), ("snow", 230)):
     for d in (outside, -inside):
         for r in rings(poly.buffer(d)):
             outline(r, step, 48)
-for d, step in ((0, 300), (118, 330)):  # foot and top of the bank
+for d, step in ((60, 380),):  # foot and top of the bank
     for r in rings(WALK.buffer(d)):
         along(r, step, 110)
 for k in ("hex", "aviary"):
@@ -389,7 +389,7 @@ for r in rings(PEN["long"].buffer(-150)):
 along(LineString([(9400, 7620), (10500, 7620)]), 250, 110, 12)
 for _ in range(14000):
     x, z = RNG.uniform(6200, 13800), RNG.uniform(6400, 14300)
-    add(x, z, 430)
+    add(x, z, 450)
 
 LONGEST = 620  # the console drops a whole triangle when a corner beside the camera leaves its 4096-pixel window: no long edge
 for _ in range(12):
@@ -449,7 +449,7 @@ def tint_of(layer, x, z):
         near = PATH.distance(Point(x, z))  # trodden, browner beside the paths
         c = c * lerp(np.array((0.96, 0.86, 0.80)), np.ones(3), smooth(near / 170))
     elif layer == "path":
-        c = (np.array((1.0, 0.97, 0.93)) + b * 0.10) * mood(x, z, 0.75)
+        c = (np.array((1.0, 0.96, 0.92)) + b * 0.22) * mood(x, z, 0.75)
     elif layer == "snow":
         c = np.array((0.84, 0.91, 1.0)) * mood(x, z, 0.45)
     else:
@@ -642,17 +642,17 @@ def boulder(x, z, r, hgt, seed, sink=0.25, snow=False, part="static_rocks", squa
     import bmesh
     g = np.random.default_rng(seed)
     b = bmesh.new()
-    bmesh.ops.create_icosphere(b, subdivisions=2 if count > 10 else 1, radius=1)
-    cuts = [(unit_ / np.linalg.norm(unit_), g.uniform(0.62, 0.86)) for unit_ in g.normal(size=(6, 3)) * (1, 0.6, 1)]
+    bmesh.ops.create_icosphere(b, subdivisions=2 if r > 104 else 1, radius=1)
+    cuts = [(unit_ / np.linalg.norm(unit_), g.uniform(0.50, 0.80)) for unit_ in g.normal(size=(9, 3)) * (1, 0.55, 1)]
     base = ground_at(x, z) + hgt * (1 - 2 * sink)
     for v in b.verts:
         q = np.array(v.co)
-        q = q * (1 + 0.16 * noise(q[0] * 1.3 + seed, q[2] * 1.3 + q[1]))
+        q = q * (1 + 0.20 * noise(q[0] * 1.3 + seed, q[2] * 1.3 + q[1]))
         for d_, at_ in cuts:
             over = q @ d_ - at_
             if over > 0:
-                q = q - d_ * over * 0.85
-        v.co = q * np.array((r, hgt, r * squash)) * 1.12 + (x, base, z)
+                q = q - d_ * over * 0.96
+        v.co = q * np.array((r, hgt, r * squash)) * 1.22 + (x, base, z)
     b.normal_update()
     tris = [([np.array(v.co) for v in f.verts], [np.array(v.normal) for v in f.verts]) for f in b.faces]
     b.free()
@@ -673,7 +673,7 @@ def boulder(x, z, r, hgt, seed, sink=0.25, snow=False, part="static_rocks", squa
             uv = [(u_[0], lerp(0.05, 0.97, clamp((l_ - 0.3) / 0.45))) for u_, l_ in zip(uv, lay)]
         foot = [lerp(0.55, 1.0, smooth((q[1] - ground_at(q[0], q[2])) / (0.7 * r))) for q in p]
         tt = [tuple(f_ * (np.array((0.96, 1.0, 1.0)) if not top or l_ < 0.6 else np.array((0.88, 0.94, 1.0)))) + (1.0,) for f_, l_ in zip(foot, lay)]
-        tri(part, "cliff_snow" if top else rock, p, uv, [tuple(0.25 * fn + 0.75 * m_) for m_ in n_], tt)
+        tri(part, "cliff_snow" if top else rock, p, uv, [tuple(0.55 * fn + 0.45 * m_) for m_ in n_], tt)
     SOLID.append((x, z, r * 0.92, hgt * 2 * (1 - sink)))
 
 
@@ -685,7 +685,7 @@ for k, (x, z, r, h) in enumerate(STACKS):
 g = np.random.default_rng(61)
 line = WALK.exterior
 k = 0
-while (k := k + g.uniform(300, 700)) < line.length:  # loose stones along the bank
+while (k := k + g.uniform(420, 900)) < line.length:  # loose stones along the bank
     q = line.interpolate(k)
     d = np.array((q.x - 10000, 0.6 * (q.y - 10000)))
     d = d / np.linalg.norm(d) * g.uniform(45, 120)
@@ -907,7 +907,7 @@ def far_light(k):
     a = math.radians(crest[k % M][0])
     slope = crest[(k + 1) % M][1] - crest[k % M - 1][1]
     facing = 0.5 - 0.5 * (math.cos(a) * -0.72 + math.sin(a) * 0.69)
-    return clamp(0.62 + 0.2 * facing + 0.030 * slope * (1 if math.cos(a + math.pi / 2) * -0.72 + math.sin(a + math.pi / 2) * 0.69 < 0 else -1))
+    return 0.5 + 0.5 * clamp(0.62 + 0.2 * facing + 0.030 * slope * (1 if math.cos(a + math.pi / 2) * -0.72 + math.sin(a + math.pi / 2) * 0.69 < 0 else -1))
 
 
 for k in range(M):

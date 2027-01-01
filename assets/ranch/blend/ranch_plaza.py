@@ -157,7 +157,7 @@ class Plaza(Base):
             m.quad(V(x, y0 - 9, z0), V(x, y1 - 9, z1), V(x, y1 + 9, z1), V(x, y0 + 9, z0), "driftwood", V(-1, 0, 0), turn=True, tint=(0.9, 0.78, 0.62))
         for z in (-D, D - 14):
             m.box(V(x + 2, -6, z), (18, 176 if z < 0 else 218, 20), "wood_log", skip="b")
-        for q, (z, y) in enumerate(((-78, 16), (-46, 17), (-14, 16), (18, 17), (50, 15), (-62, 45), (-30, 46), (2, 45), (34, 46), (-46, 74), (-14, 75), (14, 73))):
+        for q, (z, y) in enumerate(((-78, 16), (-46, 17), (-14, 16), (18, 17), (50, 15), (-62, 45), (-30, 46), (2, 45), (-46, 74), (-14, 75))):
             m.tube([V(x - 64 - self.r.uniform(0, 12), y, z), V(x - 4, y, z)], 15 + self.j(2), 5, "wood_log", ("wood_end", None), roll=q)
         for z, rake in ((-40, False), (22, True)):  # tools leaning on the outer wall
             a = V(W + 14, 166, z + 8)

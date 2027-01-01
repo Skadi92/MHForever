@@ -997,7 +997,7 @@ def t_meadow_a(rng, n):
     for _ in range(13):
         x, y = n * rng.uniform(0.12, 0.88), h * rng.uniform(0.18, 0.62)
         q.stroke(x + rng.normal(0, 6), h, -math.pi / 2, h - y, 5, hexc("75853b"), 0, (1, 0.8), 5)
-        head(x, y, rng.uniform(13, 18), "w")
+        head(x, y, rng.uniform(15, 21), "w")
     lower = Cut(n, "66753a")
     q, upper = lower, q
     clump(n, h * 0.86, 150, 0.1, 0.75)
@@ -1010,7 +1010,7 @@ def t_meadow_a(rng, n):
     for _ in range(8):
         x, y = n * rng.uniform(0.14, 0.86), h + h * rng.uniform(0.10, 0.45)
         q.stroke(x + rng.normal(0, 8), n, -math.pi / 2, n - y, 6, hexc("66753a"), 0, (1, 0.8), 5)
-        head(x, y, rng.uniform(13, 17), "y")
+        head(x, y, rng.uniform(15, 20), "y")
     (c0, a0), (c1, a1) = upper.out(0.38), lower.out(0.38)
     k = h // K
     return np.concatenate([c0[:k], c1[k:]]), np.concatenate([a0[:k], a1[k:]])
@@ -1304,7 +1304,7 @@ def tmh_bytes(size, colours, name=""):
 
 
 # last hand on the colours: (what is left of the saturation, gain, tint).  Weathered grey wood, pale straw: a cold country, little colour but the grass.
-GRADE = {"grass": (0.82, 1.0, "ffffff"), "meadow_a": (0.85, 1.0, "ffffff"), "path": (0.8, 1.02, "fffdf8"), "wood_planks": (0.42, 1.12, "fbfcff"), "wood_log": (0.42, 1.14, "fbfcff"), "wood_end": (0.55, 1.15, "ffffff"), "roof_wood": (0.38, 1.08, "f6faff"), "wicker": (0.62, 1.12, "ffffff"),
+GRADE = {"grass": (0.60, 1.03, "ffffff"), "meadow_a": (0.74, 1.12, "ffffff"), "path": (0.85, 1.04, "fffaf4"), "wood_planks": (0.42, 1.12, "fbfcff"), "wood_log": (0.42, 1.14, "fbfcff"), "wood_end": (0.55, 1.15, "ffffff"), "roof_wood": (0.38, 1.08, "f6faff"), "wicker": (0.62, 1.12, "ffffff"),
          "thatch": (0.66, 1.15, "ffffff"), "rope": (0.7, 1.0, "ffffff"), "hay": (0.8, 1.12, "ffffff"), "straw": (0.75, 1.08, "ffffff"), "net_a": (0.6, 1.1, "ffffff"), "mud": (0.75, 1.2, "ffffff"),
          "leaves_a": (0.8, 1.18, "ffffff"), "pine_a": (0.85, 1.22, "ffffff"), "bush_a": (0.9, 1.15, "ffffff"), "stonewall": (0.7, 1.12, "f6faff"), "sand": (0.85, 1.05, "ffffff")}
 

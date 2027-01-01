@@ -28,8 +28,8 @@ import struct
 
 from view import REACH, Zone
 
-FOG = (196, 214, 232)
-FOG_RANGE = (4500.0, 46000.0)
+FOG = (206, 216, 226)
+FOG_RANGE = (1200.0, 24000.0)
 LIGHTS = (((-0.7, -1.0, 0.6), (0.98, 0.95, 0.88)),  # the sun, high
           ((0.8, -0.6, -0.5), (0.42, 0.50, 0.62)),  # the sky, blue, from the other side
           ((0.0, 1.0, 0.0), (0.16, 0.17, 0.20)))  # what the snow throws back
