@@ -125,7 +125,7 @@ class Paint:
         step = length / seg
         px = x + np.concatenate([[0], np.cumsum(np.cos(a[:-1]) * step)])
         py = y + np.concatenate([[0], np.cumsum(np.sin(a[:-1]) * step)])
-        prof = np.where(t < 0.4, taper[0] + (1 - taper[0]) * t / 0.4, 1 - (1 - taper[1]) * ((t - 0.4) / 0.6) ** 1.5)
+        prof = np.where(t < 0.4, taper[0] + (1 - taper[0]) * t / 0.4, 1 - (1 - taper[1]) * (np.maximum(t - 0.4, 0) / 0.6) ** 1.5)
         w = np.maximum(width * prof, 0.5) / 2
         nx, ny = -np.sin(a) * w, np.cos(a) * w
         self.poly(np.concatenate([np.stack([px + nx, py + ny], 1), np.stack([px - nx, py - ny], 1)[::-1]]), col)
@@ -183,6 +183,12 @@ def even(arr, sigma=70, amount=0.7):
     return arr * (1 + amount * (lum.mean() / np.maximum(low, 1) - 1))[..., None]
 
 
+def level(m):
+    """Same average in every row and column: no bands when the tile repeats."""
+    m = m - ndimage.gaussian_filter1d(m.mean(1), 12, mode="wrap")[:, None]
+    return m - ndimage.gaussian_filter1d(m.mean(0), 12, mode="wrap")[None]
+
+
 BAYER = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16 - 0.47
 
 
@@ -228,7 +234,7 @@ def quantise(a, colours, dither=0.35, alpha=None, seed=1):
 
 
 # ---------------------------------------------------------------- ground
-GRASS = ["2e3320", "444a2b", "5c6138", "747846", "8f8f58", "aba670"]
+GRASS = ["2c3424", "404a30", "57613f", "707a4f", "8b9163", "aaa97c"]
 DIRT = ["4a4034", "63574a", "7a6c5b", "8f806c", "a39580", "b9ac97"]
 
 
@@ -244,7 +250,7 @@ def blades(p, rng, n, count, tone, size=1.0, mask=None):
         if mask is not None and mask[yi, xi] < rng.random():
             continue
         c = clump.id[yi, xi]
-        up = 1 - sstep(0, 22, clump.edge)[yi, xi] if False else clump.dy[yi, xi] / 30
+        up = clump.dy[yi, xi] / 30
         v = np.clip(0.16 + 0.55 * t + tone[yi, xi] * 0.09 - up * 0.10 + rng.normal(0, 0.10), 0, 1)
         col = ramp(np.array(v), GRASS)
         if rng.random() < 0.10:
@@ -255,7 +261,7 @@ def blades(p, rng, n, count, tone, size=1.0, mask=None):
 
 
 def grass_field(rng, n):
-    tone = fbm(rng, n, 34, 3)
+    tone = level(fbm(rng, n, 22, 3)) * 0.8
     p = Paint(ramp(0.20 + 0.05 * tone, GRASS))
     blades(p, rng, n, 8200, tone)
     return p
@@ -269,22 +275,28 @@ def t_grass(rng, n):
     return even(p.arr())
 
 
-def dirt_field(rng, n, pebbles=70):
-    h = fbm(rng, n, 30, 5, 0.6)
-    lum = 0.50 + 0.07 * h + 1.5 * light(h * 5) + 0.05 * noise(rng, n, 5)
-    a = ramp(lum, DIRT) + 5 * noise(rng, n, 40)[..., None] * np.array([1, 0, -1])
-    a = repaint(a, rng, 5200, 22, 6, 0.15 + 0.5 * noise(rng, n, 40), 7)
+def dirt_field(rng, n, pebbles=150):
+    """Trodden earth: flat worn patches, crumbs, sunk pebbles."""
+    h = level(fbm(rng, n, 26, 4, 0.55))
+    c = Cells(rng, n, 170, (1.5, 1), 1, 9, 12)
+    worn = c.each(rng.normal(0, 0.045, 170))
+    a = ramp(0.52 + worn + 0.05 * h + 0.7 * light(h * 5), DIRT)
+    a = a + 4 * noise(rng, n, 40)[..., None] * np.array([1, 0, -1])
     p = Paint(a)
-    for _ in range(170):  # trodden hollows and crumbs
+    for i in range(3600):  # dabs, not strands
         x, y = rng.random(2) * n
-        c = a[int(y), int(x)]
-        r = rng.uniform(3, 9)
-        p.blob(rng, x, y, r * 1.5, r * 0.7, c * 0.78, rng.uniform(-0.5, 0.5))
-        p.blob(rng, x + 1, y + r * 0.5, r * 1.3, r * 0.4, c * 1.1 + 4, rng.uniform(-0.3, 0.3))
-    for r in np.sort(rng.gamma(2.2, 2.2, pebbles) + 3):
+        r = rng.uniform(3, 8)
+        p.blob(rng, x, y, r * 1.5, r * 0.75, a[int(y), int(x)] + rng.normal(0, 10) + rng.normal(0, 2, 3), rng.normal(0, 0.4), 0.3, 8)
+    for _ in range(300):
+        x, y = rng.random(2) * n
+        q = a[int(y), int(x)]
+        r = rng.uniform(2.5, 5.5)
+        p.blob(rng, x + 1.5, y + 2.5, r * 1.3, r * 0.8, q * 0.62, 0, 0.3, 8)
+        p.blob(rng, x, y, r * 1.1, r * 0.7, q * 1.14 + 5, 0, 0.3, 8)
+    for r in np.sort(rng.gamma(2.0, 2.4, pebbles) + 3):
         x, y = rng.random(2) * n
         tint = [hexc("9a9284"), hexc("8a8378"), hexc("a39a86"), hexc("7f7a74")][rng.integers(4)]
-        pebble(p, rng, x, y, min(r, 15), tint * rng.uniform(0.88, 1.08), hexc("453b30"))
+        pebble(p, rng, x, y, min(r, 15), tint * rng.uniform(0.86, 1.06), hexc("463c31"))
     return p
 
 
@@ -293,8 +305,8 @@ def t_path(rng, n):
 
 
 def t_grass_dirt(rng, n):
-    d = dirt_field(rng, n, 60).arr()
-    m = fbm(rng, n, 30, 4, 0.6)
+    d = dirt_field(rng, n, 120).arr()
+    m = level(level(fbm(rng, n, 24, 4, 0.6)))
     m = m - np.quantile(m, 0.50)
     edge = np.clip(1 - np.abs(m + 0.10) / 0.16, 0, 1)
     d = d * (1 - 0.35 * edge[..., None])
@@ -307,8 +319,8 @@ def t_grass_dirt(rng, n):
 
 def t_mud(rng, n):
     MUD = ["2b231c", "3d3228", "514335", "665543", "7c6a55", "978570"]
-    h = fbm(rng, n, 24, 4, 0.5)
-    for _ in range(34):  # hoof prints: two slots each
+    h = level(fbm(rng, n, 15, 3, 0.45))
+    for _ in range(22):  # hoof prints: two slots each
         x, y = rng.random(2) * n
         a = rng.uniform(0, math.pi)
         yy, xx = np.mgrid[0:n, 0:n]
@@ -316,16 +328,16 @@ def t_mud(rng, n):
         u, v = dx * math.cos(a) + dy * math.sin(a), -dx * math.sin(a) + dy * math.cos(a)
         for s in (-1, 1):
             r = np.sqrt((u / 15) ** 2 + ((v - s * 8.5) / 6.5) ** 2)
-            h = h - 1.3 * np.clip(1.25 - r, 0, 0.8) + 0.5 * np.exp(-((r - 1.45) / 0.25) ** 2)
+            h = h - 1.0 * np.clip(1.25 - r, 0, 0.8) + 0.4 * np.exp(-((r - 1.45) / 0.25) ** 2)
     l = light(h * 6)
-    a = ramp(0.45 + 0.07 * h + 1.15 * l, MUD)
-    a = repaint(a, rng, 5600, 20, 6, 0.1 + 0.6 * noise(rng, n, 30), 6)
-    wet = h - np.quantile(h, 0.16)
-    pool = ramp(0.45 + 0.25 * noise(rng, n, (6, 26)) + 0.2 * noise(rng, n, 30), ["3a3a38", "535a5c", "6d787c", "93a0a5"])
+    a = ramp(0.47 + 0.05 * h + 0.8 * l, MUD)
+    a = repaint(a, rng, 5200, 11, 8, 0.1, 5)
+    wet = h - np.quantile(h, 0.09)
+    pool = ramp(0.38 + 0.2 * noise(rng, n, (6, 26)) + 0.15 * noise(rng, n, 30), ["322d28", "45423d", "5b5c59", "7d8585"])
     a = np.where((wet < 0)[..., None], pool, a)
     rim = np.exp(-(wet / 0.09) ** 2)[..., None]
     a = a * (1 - 0.35 * rim)
-    gl = (l > np.quantile(l, 0.975)) & (wet > 0.1)
+    gl = (l > np.quantile(l, 0.987)) & (wet > 0.1)
     a = np.where(gl[..., None], a * 0.45 + hexc("b9bdb8") * 0.55, a)
     return even(a)
 
@@ -369,7 +381,7 @@ def strands(rng, n, count, stops, ang, spread, length, width, base, lo=0.12, hi=
     return p
 
 
-STRAW = ["3d3120", "5f4e30", "836d43", "a58c58", "c2aa72", "dcc998"]
+STRAW = ["3b3124", "5c4d35", "7f6c4b", "a08a63", "bda87f", "d8c8a2"]
 
 
 def t_straw(rng, n):
@@ -377,17 +389,17 @@ def t_straw(rng, n):
 
 
 def t_hay(rng, n):
-    HAY = ["3c3520", "5e5430", "807343", "9f8f56", "b9a86c", "d2c48f"]
+    HAY = ["3a3423", "5b5236", "7d714b", "9c8e61", "b6a87a", "d0c49c"]
     return even(strands(rng, n, 3600, HAY, 0.12 + 0.25 * noise(rng, n, 50), 0.34, 62, 4.6, "352e1d", 0.08, 0.80).arr())
 
 
 def t_snow(rng, n):
     SNOW = ["98a9c2", "b0bfd3", "c6d2e1", "d9e2ec", "e9eef4", "f8fafb"]
-    h = fbm(rng, n, (17, 30), 4, 0.5)
-    a = ramp(0.66 + 0.05 * h + 1.15 * light(h * 6), SNOW)
-    a = repaint(a, rng, 4200, 30, 8, 0.1 + 0.25 * noise(rng, n, 40), 4)
+    h = level(fbm(rng, n, (26, 40), 4, 0.42))
+    a = ramp(0.74 + 0.04 * h + 0.85 * light(h * 6), SNOW)
+    a = repaint(a, rng, 3600, 24, 10, 0.1 + 0.25 * noise(rng, n, 40), 2.5)
     p = Paint(a)
-    for _ in range(150):
+    for _ in range(90):
         x, y = rng.random(2) * n
         c = a[int(y), int(x)]
         up = rng.random() < 0.5
@@ -403,29 +415,31 @@ STONE = ["2f2e2e", "4b4946", "67645e", "827e75", "9d988c", "b9b4a6", "d2cec2"]
 
 
 def facets(rng, n, count, stretch, warp, tilt=1.0):
-    """Broken rock: each cell a plane of its own slope and tone, with its crack."""
-    c = Cells(rng, n, count, stretch, 1, warp, 16)
-    gx, gy = rng.normal(0, 1, count), rng.normal(0.1, 0.8, count)
-    v = -(gx * LIGHT[0] + gy * LIGHT[1]) * 0.15 * tilt + rng.normal(0, 0.035, count)
-    slope = (c.dx * c.each(gx) + c.dy * c.each(gy)) * 0.0012
-    return c, c.each(v) + slope
+    """Broken rock: each cell is a block with a lit face and a shaded face meeting on a ridge."""
+    c = Cells(rng, n, count, stretch, 1, warp, 20)
+    g = rng.uniform(0, 2 * np.pi, count)
+    s = c.dx * c.each(np.cos(g)) + c.dy * c.each(np.sin(g)) + c.each(rng.normal(0, 8, count))
+    toward = np.cos(g) * LIGHT[0] + np.sin(g) * LIGHT[1]  # the face that looks at the light is the bright one
+    v = np.where(s > 0, 1, -1) * c.each(toward) * 0.13 * tilt
+    v = v + c.each(np.clip(rng.normal(0, 0.035, count), -0.05, 0.05)) - c.dy * 0.0006
+    return c, v
 
 
 def rockface(rng, n, big, mid, small, stretch, angle):
-    c1, v1 = facets(rng, n, big, stretch, 9, 1.0)
-    c2, v2 = facets(rng, n, mid, stretch, 6, 0.75)
-    c3, v3 = facets(rng, n, small, (1, 1), 4, 0.4)
+    c1, v1 = facets(rng, n, big, stretch, 7, 0.9)
+    c2, v2 = facets(rng, n, mid, stretch, 5, 0.8)
+    c3, v3 = facets(rng, n, small, (1, 1), 4, 0.45)
     h = fbm(rng, n, 12, 4, 0.6)
     v = 0.50 + v1 + v2 * 0.8 + v3 * 0.6 + 0.6 * light(h * 2.2) + 0.03 * fbm(rng, n, 40, 2)
     a = ramp(v, STONE)
     warm = fbm(rng, n, 34, 3)
     a = a + warm[..., None] * np.array([3.5, 0.5, -3.5])
-    a = repaint(a, rng, 4600, 24, 7, angle, 7)
+    a = repaint(a, rng, 4200, 18, 7, angle, 6)
     b1, b2 = c1.edge, c2.edge
-    some = c2.each(rng.random(mid)) > 0.45
+    some = c2.each(rng.random(mid)) > 0.62
     lit1 = np.roll(b1, (-5, -4), (0, 1))
     a = a * (1 + 0.20 * np.exp(-(lit1 / 3.0) ** 2) * (b1 > 3))[..., None]
-    a = a * (1 - 0.66 * np.exp(-(b1 / (2.6 + 1.3 * np.clip(h, -1, 1.5))) ** 2))[..., None]
+    a = a * (1 - 0.66 * np.exp(-(b1 / np.clip(2.4 + 1.9 * h, 0.8, 5.5)) ** 2))[..., None]
     a = a * (1 - 0.40 * np.exp(-(b2 / 2.0) ** 2) * some)[..., None]
     p = Paint(a)
     for _ in range(190):  # chips: a light edge over a dark one
@@ -439,7 +453,7 @@ def rockface(rng, n, big, mid, small, stretch, angle):
 
 
 def t_rock(rng, n):
-    a, h, _ = rockface(rng, n, 11, 42, 160, (1.25, 1), 0.3)
+    a, h, _ = rockface(rng, n, 9, 34, 150, (1.3, 1), 0.3)
     p = Paint(a)
     lich = noise(rng, n, 30)
     for _ in range(360):
@@ -452,7 +466,7 @@ def t_rock(rng, n):
 
 def cliff_field(n):
     rng = np.random.default_rng(4107)
-    a, h, c = rockface(rng, n, 13, 44, 150, (1, 1.7), 1.35)
+    a, h, c = rockface(rng, n, 11, 36, 130, (1, 2.1), 1.35)
     lum = 1 + 0.05 * noise(rng, n, (70, 6))  # water streaks
     return even(a * lum[..., None], 80, 0.6), h, c
 
@@ -465,10 +479,12 @@ def t_cliff_snow(rng, n):
     """Same rock as cliff: its bottom edge carries on the top of a cliff tile; snow gathers on the ledges and the crown."""
     a, h, c = cliff_field(n)
     y = np.linspace(1, 0, n)[:, None]
-    ledge = light(ndimage.gaussian_filter(a.mean(-1), 3, mode="wrap") * 0.14) * 2.2 + 0.30 * np.clip(-c.dy / 50, -1, 1)
-    cov = y * 2.55 - 1.12 + ledge * sstep(0.02, 0.35, y) + 0.13 * h
-    snow_h = ndimage.gaussian_filter(np.clip(cov, 0, 0.8), 2.5) * 16 + fbm(rng, n, 16, 3) * 1.2
-    s = ramp(0.70 + 1.1 * light(snow_h), ["8296b4", "a5b5cc", "c3cfdf", "dae2ec", "ecf0f5", "fafbfc"])
+    tongue = noise(rng, n, (70, 13))[:1] * 0.20 + noise(rng, n, (70, 34))[:1] * 0.16  # snow runs down the gullies
+    ledge = np.clip(-c.dy / 55, -1, 1) * 0.42 + 0.17 * noise(rng, n, (9, 22))
+    cov = y * 2.7 - 1.62 + (tongue + ledge) * sstep(0.05, 0.4, y) * sstep(1.05, 0.72, y)
+    cov = ndimage.gaussian_filter(cov, 4, mode=("nearest", "wrap")) - 0.2 * sstep(0.1, 0, y)
+    snow_h = ndimage.gaussian_filter(np.clip(cov, 0, 0.8), 5) * 18 + fbm(rng, n, 24, 3, 0.4) * 3
+    s = ramp(0.76 + 0.8 * light(snow_h), ["8296b4", "a5b5cc", "c3cfdf", "dae2ec", "ecf0f5", "fafbfc"])
     s = repaint(s, rng, 3000, 22, 7, 0.2, 4, (True, False))
     shade = np.clip(1 - np.abs(cov + 0.05) / 0.09, 0, 1)[..., None] * sstep(0, 0.1, y)[..., None]
     a = a * (1 - 0.38 * shade)
@@ -484,46 +500,65 @@ def t_cliff_snow(rng, n):
 
 
 def t_stonewall(rng, n):
-    """Dry-stone wall: uneven courses, each stone with its own form."""
-    rows, pts = [0, 92, 172, 268, 346, 436], []
-    for r, y in enumerate(rows):
-        hgt = (rows + [n])[r + 1] - y
-        x = rng.uniform(0, 60)
-        end = x + n - 40
-        while x < end:
-            w = rng.uniform(70, 150)
-            pts.append((x + w / 2, y + hgt / 2 + rng.uniform(-9, 9)))
-            if rng.random() < 0.28:  # small filling stone
-                pts.append((x + w + 4, y + hgt * rng.choice([0.12, 0.88])))
+    """Dry-stone wall: uneven courses of flat stones, each with its own form, small ones wedged between."""
+    rows = np.array([86, 62, 104, 70, 96, 94], float)
+    rows *= n / rows.sum()
+    yy, xx = np.mgrid[0:n, 0:n].astype(float)
+    wy = 6 * noise(rng, n, (44, 60)) + 2.5 * noise(rng, n, 9)
+    wx = 5 * noise(rng, n, 26) + 2.5 * noise(rng, n, 9)
+    best, ids = np.full((n, n), -99.0), np.zeros((n, n), int)
+    DX, DY = np.zeros((n, n)), np.zeros((n, n))
+    k, y = 0, 0.0
+    for hgt in rows:
+        ws = rng.uniform(0.75, 2.1, max(4, round(n / (hgt * 1.35)))) * hgt
+        ws *= n / ws.sum()
+        x = rng.uniform(0, n)
+        for w in ws:
+            parts = [(x + w / 2, y + hgt / 2, w, hgt)]
+            if rng.random() < 0.10 and hgt > 90:  # two thin stones instead of one
+                f = rng.uniform(0.4, 0.6)
+                parts = [(x + w / 2, y + hgt * f / 2, w, hgt * f), (x + w / 2, y + hgt * (1 + f) / 2, w, hgt * (1 - f))]
+            for cx, cy, sw, sh in parts:
+                dx, dy = (xx + wx - cx + n / 2) % n - n / 2, (yy + wy - cy + n / 2) % n - n / 2
+                g = rng.normal(0, 0.05)
+                u, v = dx + g * dy, dy - g * dx + dx * np.clip(rng.normal(0, 0.02), -0.03, 0.03)
+                rad = rng.uniform(0.18, 0.42) * min(sw, sh)
+                qx = np.abs(u) * (1 + np.sign(v) * rng.uniform(-0.1, 0.1)) - sw / 2 + rad
+                qy = np.abs(v) - sh / 2 + rad
+                sd = rad - np.hypot(np.maximum(qx, 0), np.maximum(qy, 0)) - np.minimum(np.maximum(qx, qy), 0)
+                m = sd > best
+                best, ids = np.where(m, sd, best), np.where(m, k, ids)
+                DX, DY = np.where(m, dx, DX), np.where(m, dy, DY)
+                k += 1
             x += w
-    k = len(pts)
-    c = Cells(rng, n, k, (1.25, 1), 0, 8, 14, pts)
-    e = c.edge
-    dome = 1 - np.clip(1 - e / 20, 0, 1) ** 2.4
-    gx, gy = c.each(rng.normal(0, 0.10, k)), c.each(rng.normal(0, 0.08, k))
-    rough = fbm(rng, n, 9, 3)
-    hh = dome * 22 + c.dx * gx + c.dy * gy + rough * 1.1
-    tone = c.each(rng.normal(0, 0.075, k))
-    a = ramp(0.52 + tone + 0.42 * light(hh) + 0.02 * rough, STONE)
-    hue = c.each(rng.normal(0, 1, k))
+        y += hgt
+    e = best
+    per = lambda sd: np.clip(rng.normal(0, sd, k), -1.8 * sd, 1.8 * sd)[ids]
+    dome = 1 - np.clip(1 - e / 15, 0, 1) ** 2.2
+    rough = fbm(rng, n, (8, 13), 3)
+    hh = dome * 15 + DX * per(0.10) + DY * per(0.10) + rough * 1.3
+    hue = per(1.0)
+    a = ramp(0.53 + per(0.075) + 0.36 * light(hh) - DY * 0.0012 + 0.02 * rough, STONE)
     a = a + hue[..., None] * np.array([5, 0.5, -5.5])
-    a = repaint(a, rng, 5200, 20, 6, c.each(rng.normal(0.15, 0.5, k)), 7)
+    a = repaint(a, rng, 4600, 18, 6, 0.1, 6)
     p = Paint(a)
-    for _ in range(150):
+    for _ in range(190):
         x, y = rng.random(2) * n
-        if e[int(y), int(x)] > 9:
+        if e[int(y), int(x)] > 8:
             q = a[int(y), int(x)]
-            g = rng.normal(0.2, 0.6)
-            p.stroke(x, y, g, rng.uniform(8, 26), 3, q * 0.66, rng.normal(0, 0.6))
-            p.stroke(x + 1, y + 3, g, rng.uniform(8, 22), 2.5, q * 1.16 + 6, rng.normal(0, 0.6))
+            g = rng.normal(0.1, 0.4)
+            p.stroke(x, y, g, rng.uniform(8, 28), 3, q * 0.68, rng.normal(0, 0.5))
+            p.stroke(x + 1, y + 3, g, rng.uniform(8, 22), 2.5, q * 1.15 + 6, rng.normal(0, 0.5))
     a = p.arr()
-    joint = sstep(7.5, 2.0, e + 1.2 * rough)[..., None]
-    a = a * (1 - joint) + (hexc("292622") + 5 * rough[..., None]) * joint
+    joint = sstep(4.5, 0.5, e + 0.8 * rough)[..., None]
+    a = a * (1 - joint) + (hexc("2b2824") + 5 * rough[..., None]) * joint
     p = Paint(a)
-    for _ in range(620):  # moss and blades in the joints
+    patch = noise(rng, n, 30)
+    for _ in range(1100):  # moss on the upper edges
         x, y = rng.random(2) * n
-        if 2 < e[int(y), int(x)] < 11 and c.dy[int(y), int(x)] < 0 and hue[int(y), int(x)] > 0.1:
-            p.blob(rng, x, y, rng.uniform(3, 6), rng.uniform(2, 4), ramp(np.array(rng.uniform(0.3, 0.75)), GRASS), rough=0.4)
+        i = (int(y), int(x))
+        if 0 < e[i] < 10 and DY[i] < 0 and patch[i] > 0.55:
+            p.blob(rng, x, y, rng.uniform(3, 6), rng.uniform(2, 3.5), ramp(np.array(rng.uniform(0.25, 0.7)), GRASS), rough=0.4)
     return even(p.arr(), 80, 0.6)
 
 
@@ -619,11 +654,8 @@ def t_wood_log(rng, n):
     """Peeled log: u goes round the trunk, v along it. Long drying cracks, scraps of bark."""
     p = Paint(np.zeros((n, n, 3)))
     grain(rng, n, 0, n, 0.50, 0.35, 0, p, 1.1)
-    for _ in range(3):
-        pass
-    base = p.arr()
-    for kx, ky, r in ((120, 90, 12), (370, 330, 14), (235, 440, 9)):
-        for q, v in ((1.6, 0.34), (1.25, 0.22), (0.95, 0.40), (0.6, 0.14)):
+    for kx, ky, r in ((120, 90, 10), (370, 330, 11)):
+        for q, v in ((1.6, 0.40), (1.25, 0.28), (0.95, 0.46), (0.5, 0.20)):
             p.blob(rng, kx, ky, r * q, r * q * 1.2, ramp(np.array(v), WOOD), rough=0.1)
     for _ in range(26):  # cracks
         x, y = rng.random(2) * n
@@ -631,10 +663,10 @@ def t_wood_log(rng, n):
         b = rng.normal(0, 0.08)
         p.stroke(x + 4, y, math.pi / 2, l, 4.5, hexc("bda88b"), b, (0.1, 0), 9)
         p.stroke(x, y, math.pi / 2, l, rng.uniform(4, 7.5), hexc("2e231b"), b, (0.1, 0), 9)
-    bark = fbm(rng, n, (42, 15), 4, 0.6)
+    bark = level(fbm(rng, n, (64, 11), 4, 0.5))
     bk = ramp(0.36 + 1.0 * light(fbm(rng, n, (14, 6), 3) * 3.2), ["241c17", "3c3027", "56473a", "6f5f4f", "8a7a68"])
     bk = repaint(bk, rng, 2600, 26, 6, math.pi / 2, 7)
-    t = np.quantile(bark, 0.86)
+    t = np.quantile(bark, 0.92)
     a = p.arr()
     sh = np.roll(bark, (5, 5), (0, 1)) > t
     a = np.where(sh[..., None], a * 0.5, a)
@@ -673,18 +705,16 @@ def t_wicker(rng, n):
     p = Paint(np.zeros((n, n, 3)) + hexc("201812"))
     step, rows = n // 4, 16
     rh = n / rows
-    for s in range(4):
-        x = s * step + step / 2 + rng.uniform(-4, 4)
-        for q, v in ((26, 0.18), (19, 0.42), (9, 0.60)):
-            p.poly([(x - q / 2 - (26 - q) * 0.12, 0), (x + q / 2 - (26 - q) * 0.12, 0), (x + q / 2 - (26 - q) * 0.12, n), (x - q / 2 - (26 - q) * 0.12, n)], ramp(np.array(v), WIC))
     for front in (0, 1):
+        if front:  # the stakes stand between the far withies and the near ones
+            for s in range(4):
+                x = s * step + step / 2 + rng.uniform(-4, 4)
+                for q, v in ((26, 0.18), (19, 0.42), (9, 0.60)):
+                    p.poly([(x - q / 2 - (26 - q) * 0.12, 0), (x + q / 2 - (26 - q) * 0.12, 0), (x + q / 2 - (26 - q) * 0.12, n), (x - q / 2 - (26 - q) * 0.12, n)], ramp(np.array(v), WIC))
         for r in range(rows):
             y = (r + 0.5) * rh
             tr = np.random.default_rng(900 + r)
             tone, hue = tr.normal(0, 0.07), tr.normal(0, 1)
-            for s in range(4):
-                if (s + r) % 2 != front and False:
-                    continue
             xs = np.arange(0, n + 1, 8.0)
             ph = (r % 2) * math.pi
             z = np.cos(np.pi * (xs - step / 2) / step + ph)  # +1 in front of a stake, -1 behind
@@ -695,7 +725,7 @@ def t_wicker(rng, n):
                     continue
                 x0, x1 = xs[i] - 0.5, xs[i + 1] + 0.5
                 hw = rh * 0.56
-                v = 0.44 + tone + 0.17 * zz
+                v = 0.43 + tone + 0.22 * zz
                 for top, bot, dv in ((-hw, hw, -0.27), (-hw * 0.86, hw * 0.55, 0), (-hw * 0.66, -hw * 0.12, 0.17)):
                     c = ramp(np.array(np.clip(v + dv, 0, 1)), WIC) + hue * np.array([5, 0, -5])
                     p.poly([(x0, y + dy[i] + top), (x1, y + dy[i + 1] + top), (x1, y + dy[i + 1] + bot), (x0, y + dy[i] + bot)], c)
@@ -732,7 +762,7 @@ def t_iron(rng, n):
     a = ramp(0.42 + 0.55 * light(h) + c.each(rng.normal(0, 0.04, 34)), IR)
     a = repaint(a, rng, 800, 14, 5, 0.4, 5)
     rust = fbm(rng, n, 18, 4, 0.65)
-    k = sstep(0.75, 1.5, rust)[..., None] * 0.8
+    k = sstep(1.1, 2.0, rust)[..., None] * 0.7
     a = a * (1 - k) + ramp(0.4 + 0.25 * noise(rng, n, 4), ["3a2218", "6b3d26", "91582f", "a87545"]) * k
     p = Paint(a)
     for _ in range(36):
@@ -784,8 +814,9 @@ def t_roof_wood(rng, n):
         ws = rng.uniform(52, 98, 7)
         ws *= n / ws.sum()
         x = rng.uniform(0, 70)
-        for w in ws:
-            tone, warm = 0.44 + rng.normal(0, 0.075), rng.normal(-0.5, 0.6)
+        tones = rng.normal(0, 0.07, 7)
+        for w, dt in zip(ws, tones - (tones * ws).sum() / n):
+            tone, warm = 0.46 + dt, rng.normal(-0.5, 0.6)
             drop = rng.uniform(-9, 5)
             grain(rng, n, x, w, tone, warm, 0, p, 1.1, y0, y0 + rh, 1.05)
             c = lambda v: ramp(np.array(np.clip(v, 0, 1)), WOOD) + warm * np.array([6, 1, -6])
@@ -950,19 +981,84 @@ def t_flowers_a(rng, n):
     return q.out(0.40)
 
 
+def t_pine_a(rng, n):
+    """A whole mountain pine from the side: foot at the bottom middle, drooping tiers, snow on the upper sides."""
+    q = Cut(n, "22302b")
+    PI = ["111a19", "1b2a28", "283c37", "385048", "4d6a5c", "6b8674"]
+    q.c.poly([(n / 2 - 11, n), (n / 2 + 11, n), (n / 2 + 3, 20), (n / 2 - 3, 20)], hexc("3b2e26"))
+    q.m.poly([(n / 2 - 11, n), (n / 2 + 11, n), (n / 2 + 3, 20), (n / 2 - 3, 20)], 255)
+    for k in range(7):
+        q.c.stroke(n / 2 - 8 + k * 2.6, n, -math.pi / 2, 60, 2.2, hexc("6a5646" if k < 3 else "261d18"))
+    tiers = 11
+    for i in range(tiers - 1, -1, -1):  # from the foot to the top, each tier over the one below
+        t = i / (tiers - 1)
+        y = 26 + (n - 128) * t ** 0.92
+        half = (16 + 196 * t ** 0.86) * rng.uniform(0.80, 1.10)
+        m = int(7 + 11 * t)
+        tips = np.linspace(-1, 1, m) + rng.normal(0, 0.05, m)
+        for u in sorted(tips, key=lambda v: -abs(v)):  # side boughs first, the ones facing us last
+            l = half * (0.52 + 0.48 * abs(u)) * rng.uniform(0.82, 1.12)
+            g = math.pi / 2 - u * (1.30 - 0.10 * t)
+            x0, y0 = n / 2 + u * 3, y + rng.normal(0, 5)
+            b = 0.38 * np.sign(u) * abs(u)
+            lit = 0.30 - 0.16 * u + 0.10 * (1 - abs(u)) + rng.normal(0, 0.05)
+            k = max(4, int(l / 6))
+            snowy = rng.random() < 0.30 - 0.20 * u
+            for j in range(k + 1):
+                f = j / k
+                a = g + b * f
+                px, py = x0 + math.cos(g + b * f / 2) * l * f, y0 + math.sin(g + b * f / 2) * l * f
+                for s in (-1, 1, 0):
+                    v = np.clip(lit - 0.26 + 0.48 * f + rng.normal(0, 0.07), 0, 1)
+                    q.stroke(px, py, a + s * rng.uniform(0.45, 0.8), rng.uniform(15, 25) * (1 - 0.3 * f), rng.uniform(5, 7.5), ramp(np.array(v), PI), 0, (0.9, 0.15), 3)
+                if snowy and 0.3 < f < 0.9:
+                    w = rng.uniform(5, 9)
+                    q.c.blob(rng, px, py + 2, w * 1.1, 5, hexc("8ba0b6"), a, 0.3)
+                    q.c.blob(rng, px - 1, py - 1.5, w, 3.8, hexc("e4ebf2"), a, 0.3)
+    q.stroke(n / 2, 34, -math.pi / 2, 30, 8, ramp(np.array(0.5), PI), 0, (1, 0.2))
+    return q.out(0.40)
+
+
+def t_bush_a(rng, n):
+    """Low bush, foot at the bottom: small olive leaves in lit heaps, a few red berries."""
+    q = Cut(n, "343a22")
+    BU = ["242a19", "39421f", "515a2d", "6d743d", "8c9053", "aaa96f"]
+    for _ in range(11):
+        q.stroke(n / 2 + rng.normal(0, 12), n, -math.pi / 2 + rng.normal(0, 0.65), rng.uniform(70, 130), 8, hexc("46382a"), rng.normal(0, 0.3), (1, 0.4))
+    heaps = [(0.47, 0.46, 0.25), (0.50, 0.84, 0.22), (0.20, 0.80, 0.17), (0.80, 0.82, 0.17), (0.30, 0.60, 0.20), (0.69, 0.56, 0.21), (0.52, 0.70, 0.22)]
+    for hx, hy, hr in heaps:
+        for i in range(210):
+            t = i / 210
+            g, d = rng.uniform(0, 6.28), math.sqrt(rng.random())
+            x, y = (hx + hr * d * math.cos(g)) * n, (hy + hr * 0.85 * d * math.sin(g)) * n
+            if y > n - 3:
+                continue
+            v = np.clip(0.34 + 0.20 * t - 0.26 * d * (math.sin(g) * 0.75 + math.cos(g) * 0.5) + rng.normal(0, 0.09), 0, 1)
+            a = rng.uniform(0, 6.28)
+            q.blob(rng, x, y, rng.uniform(6.5, 9.5), rng.uniform(3.6, 5), ramp(np.array(v), BU), a, 0.1, 7)
+    m = q.m.arr() > 127
+    for _ in range(17):
+        x, y = rng.uniform(0.14, 0.86) * n, rng.uniform(0.22, 0.8) * n
+        if m[int(y), int(x)]:
+            q.c.blob(rng, x + 1, y + 1.5, 5.6, 5.6, hexc("3a1714"), rough=0.05)
+            q.c.blob(rng, x, y, 4.8, 4.8, hexc("a33227"), rough=0.05)
+            q.c.blob(rng, x - 1.3, y - 1.4, 1.9, 1.9, hexc("e09a80"), rough=0.05)
+    return q.out(0.42)
+
+
 # ---------------------------------------------------------------- water, sky, small pieces
 def t_water_t(rng, n):
     h = noise(rng, n, (9, 22)) + 0.6 * noise(rng, n, (5, 13))
     v = 0.45 + 0.13 * h
     a = ramp(v, ["2c4a52", "3f656b", "568086", "7ba2a5", "a9c6c8"])
-    al = 150 + 14 * h
+    al = 206 + 7 * h
     p, m = Paint(a), Paint(al)
     for _ in range(46):
         x, y = rng.random(2) * n
         l, w, b, g = rng.uniform(22, 70), rng.uniform(4, 7), rng.normal(0, 0.5), rng.normal(0, 0.12)
         up = rng.random() < 0.6
         p.stroke(x, y, g, l, w, hexc("d3e4e6") if up else hexc("2f5058"), b)
-        m.stroke(x, y, g, l, w, 205 if up else 165, b)
+        m.stroke(x, y, g, l, w, 230 if up else 194, b)
     al = m.arr()
     k = len(al) // K
     return p.arr(), al.reshape(k, K, k, K).mean((1, 3))
@@ -1012,7 +1108,7 @@ def t_mountains_a(rng, n):
         h = np.zeros(n)
         x = np.arange(n)
         for i in range(peaks):
-            c, w, k = (i + r.uniform(0.2, 0.8)) * n / peaks, r.uniform(0.75, 1.35) * n / peaks, r.uniform(0.5, 1)
+            c, w, k = (i + r.uniform(0.2, 0.8)) * n / peaks, r.uniform(0.9, 1.5) * n / peaks, r.uniform(0.45, 1)
             d = np.abs((x - c + n / 2) % n - n / 2)
             h = np.maximum(h, k * np.clip(1 - d / w, 0, 1) ** 1.15)
         j = sum(noise(r, n, s)[0] * g for s, g in ((14, 0.05), (6, 0.028), (2.5, 0.014)))
@@ -1020,7 +1116,7 @@ def t_mountains_a(rng, n):
 
     a = np.zeros((n, n, 3)) + hexc("9fb4c9")
     mask = np.zeros((n, n), bool)
-    for seed, base, amp, peaks, rock, haze in ((21, 0.62 * n, 0.50 * n, 5, ("5f7896", "8097b2", "a0b3c8"), 0.34), (8, 0.86 * n, 0.50 * n, 4, ("3d4f63", "5a6c80", "7d8c9c"), 0.0)):
+    for seed, base, amp, peaks, rock, haze in ((21, 0.56 * n, 0.34 * n, 4, ("5f7896", "8097b2", "a0b3c8"), 0.34), (8, 0.74 * n, 0.36 * n, 3, ("3d4f63", "5a6c80", "7d8c9c"), 0.0)):
         top = ridge(seed, base, amp, peaks)
         depth = yy - top[None]
         r = np.random.default_rng(seed + 100)
@@ -1093,32 +1189,29 @@ def t_sign(rng, n):
 
 
 def t_mushroom(rng, n):
-    """Atlas: cap on the upper half (rim at its foot, wraps sideways), gills lower left, stem lower right."""
-    h2 = n // 2
-    yy, xx = np.mgrid[0:n, 0:n].astype(float)
-    v = 0.72 - 0.50 * np.clip(yy / h2, 0, 1) ** 1.6 + 0.05 * noise(rng, n, 9)
-    cap = ramp(v, ["3f1f17", "6a3222", "924a2c", "b2693c", "c98b57"])
-    cap = repaint(cap, rng, 900, 20, 6, math.pi / 2, 7)
-    p = Paint(cap)
-    for _ in range(20):
-        x, y, r = rng.random() * n, rng.uniform(4, h2 - 22), rng.uniform(5, 12)
-        p.blob(rng, x + 1.5, y + 2.5, r, r * 0.8, hexc("5a2b1e"))
-        p.blob(rng, x, y, r, r * 0.8, hexc("d8c6a2"))
-        p.blob(rng, x - 1.5, y - 1.5, r * 0.55, r * 0.4, hexc("efe5cb"))
-    p.poly([(0, h2 - 9), (n, h2 - 9), (n, h2), (0, h2)], hexc("d9c5a0"))
+    """Cap seen from above, filling the whole square: dark crown, pale frilled rim, scales round the middle."""
+    yy, xx = np.mgrid[0:n, 0:n] - n / 2 + 0.5
+    th, R = np.arctan2(yy, xx), np.hypot(xx, yy) / (n / 2)
+    wob = sum(rng.uniform(0.01, 0.025) * np.cos(k * th + rng.uniform(0, 6.28)) for k in (3, 5, 8, 13))
+    r = R * (1 + wob)
+    lit = -(np.cos(th) * LIGHT[0] * -1 + np.sin(th) * LIGHT[1] * -1) * np.clip(R, 0, 1)
+    v = 0.40 + 0.22 * np.clip(r, 0, 1) ** 2 + 0.16 * lit + 0.035 * np.cos(th * 30) * r
+    a = ramp(v, ["3f2319", "653a28", "8b5637", "ad7a50", "cba275"])
+    a = repaint(a, rng, 1200, 17, 5, th, 7, (False, False), 0.2)
+    p = Paint(a, (False, False))
+    for i in range(44):
+        g, q = rng.uniform(0, 6.28), 0.12 + 0.72 * math.sqrt(rng.random())
+        x, y, s = n / 2 * (1 + q * math.cos(g)), n / 2 * (1 + q * math.sin(g)), rng.uniform(4, 9) * (1.1 - 0.4 * q)
+        p.blob(rng, x + 1.5, y + 2.5, s, s * 0.7, hexc("4c2b1f"), g + 1.57)
+        p.blob(rng, x, y, s, s * 0.7, hexc("cdb795"), g + 1.57)
+        p.blob(rng, x - 1, y - 1.2, s * 0.5, s * 0.32, hexc("e9dcc0"), g + 1.57)
     a = p.arr()
-    cx, cy = h2 / 2, h2 * 1.5
-    th = np.arctan2(yy - cy, xx - cx)
-    r = np.hypot(yy - cy, xx - cx) / (h2 / 2)
-    g = ramp(0.5 + 0.33 * np.cos(th * 22) - 0.25 * (1 - r), ["4d3a2a", "7c6148", "a98a67", "cfb48c", "e5d2ae"])
-    stem = ramp(0.60 + 0.13 * noise(rng, n, (40, 3)) + 0.05 * noise(rng, n, 10), ["6a5843", "927d61", "b8a382", "d6c5a5", "ebdfc6"])
-    stem = repaint(stem, rng, 800, 26, 4, math.pi / 2, 7)
-    low = np.where((xx < h2)[..., None], g, stem)
-    return np.where((yy < h2)[..., None], a, low)
+    a = np.where((r > 0.90)[..., None], ramp(0.55 + 0.25 * np.cos(th * 40) + 0.3 * lit, ["8e7455", "b79c78", "dac7a4"]), a)
+    return np.where((R > 1.02)[..., None], hexc("7b6448"), a)
 
 
-# name: (size, colours, wraps (u, v), dither, sharpening)
 T, U, F = (True, True), (True, False), (False, False)
+# name: (size, colours, wraps (u, v), dither, sharpening)
 LIST = {
     "grass": (128, 16, T), "grass_dirt": (128, 16, T), "path": (128, 16, T), "mud": (128, 16, T), "sand": (128, 16, T),
     "straw": (128, 16, T), "snow": (128, 16, T), "rock": (128, 16, T), "cliff": (128, 256, T), "cliff_snow": (128, 256, U),
@@ -1126,6 +1219,7 @@ LIST = {
     "wicker": (128, 16, T), "rope": (64, 16, T), "iron": (64, 16, T), "thatch": (128, 16, T), "roof_wood": (128, 16, T),
     "net_a": (64, 16, T), "grass_tuft_a": (64, 16, F), "leaves_a": (128, 256, F), "flowers_a": (64, 16, F), "hay": (128, 16, T),
     "water_t": (64, 16, T), "sign": (64, 16, F), "mushroom": (64, 16, F), "sky": (128, 256, U), "mountains_a": (128, 256, U),
+    "pine_a": (128, 16, F), "bush_a": (64, 16, F),
 }
 
 
