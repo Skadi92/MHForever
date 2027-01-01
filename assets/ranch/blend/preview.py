@@ -131,7 +131,7 @@ for ob in list(sc.objects):
         ul, cl = me.uv_layers[0].data, me.color_attributes[0].data
         corner = me.color_attributes[0].domain == "CORNER"
         for p in me.polygons:
-            lift = 0.06 * order.index(names[id(me.materials[p.material_index])])
+            lift = 0.06 * order.index(names[id(me.materials[p.material_index])].removesuffix("_edge_t"))
             fs.append([len(vs) + i for i in range(3)])
             for li in p.loop_indices:
                 v = me.loops[li].vertex_index

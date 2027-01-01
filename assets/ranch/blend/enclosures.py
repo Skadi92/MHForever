@@ -13,6 +13,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ranch_mesh as rm  # noqa: E402
 import ranch_pictos as pictos  # noqa: E402
+from pen_outlines import outline  # noqa: E402
 from ranch_base import Ground  # noqa: E402
 from ranch_pens import Pens  # noqa: E402
 from ranch_plaza import Plaza  # noqa: E402
@@ -41,6 +42,23 @@ def gaps(solids, pens):
                 print(f"  narrow: {a} - {b}: {d:.0f}")
 
 
+def contours(ranch, path):
+    """For whoever puts animals in the pens: added to the outlines of pen_outlines.py under "_animals"."""
+    from shapely.geometry import Point, Polygon
+    flat = lambda pts: [[round(float(p[0]), 1), round(float(p[2]), 1)] for p in pts]
+    data = {p["id"]: flat([np.array([x, 0, z]) for x, z in outline(p)]) for p in ranch.layout["enclosures"]}
+    half = {"round": 20, "hex": 32, "pond": 22, "terraces": 26, "long": 32, "aviary": 24}  # of the fence
+    data["_animals"] = {"note": "x, z in game units. inner: face of the fence an animal must not cross; gate: its two posts and its middle; obstacles: solid outlines inside"}
+    for key, pen in ranch.pens.items():
+        poly = Polygon([(p[0], p[2]) for p in pen.line]).buffer(-half[key], join_style="mitre").simplify(4)
+        inside = [{"name": n, "outline": flat(pts)} for n, pts in ranch.solids if poly.intersects(Polygon([(p[0], p[2]) for p in pts]))]
+        if key == "pond":
+            inside.append({"name": "jetty stands outside the fence; water over 35 deep starts 120 inside the fence, the hunter's side keeps out by col_wall_pond_deep"})
+        data["_animals"][key] = {"inner": [[round(x, 1), round(z, 1)] for x, z in list(poly.exterior.coords)[:-1]], "ground_y_center": round(float(ranch.g(pen.c[0], pen.c[2])), 1),
+                                 "gate": {"posts": flat([pen.a, pen.b]), "middle": flat([pen.gate])[0], "outward": [round(float(pen.w[0]), 3), round(float(pen.w[2]), 3)]}, "obstacles": inside}
+    json.dump(data, open(path, "w"))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--ranch", default="/root/mhf60/ranch")
@@ -57,6 +75,7 @@ def main():
     ranch = Ranch(layout, ground)
     ranch.build_pens()
     ranch.build_plaza()
+    ranch.lay_snow()
     for m in ranch.meshes:
         for f in m.faces:
             if f["mat"] in ALIAS:
@@ -75,6 +94,7 @@ def main():
     rm.bake(ranch.meshes, ground)
     rm.to_blender(ranch.meshes, ranch.walls, lambda n: os.path.exists(os.path.join(tex, n + ".png")))
     rm.export(out)
+    contours(ranch, os.path.join(a.ranch, "notes/enclos-contours.json"))
     groups = {}
     for m in ranch.meshes:
         parts = m.name.split("_")

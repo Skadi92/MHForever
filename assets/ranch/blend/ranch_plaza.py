@@ -29,33 +29,32 @@ class Plaza(Base):
         p = V(*self.layout["entrance"]["pos"])
         m = self.mesh("prop_entrance_arch")
         m.at(self.up(p))  # +z = outside, toward the cliff gap
-        half = 250
+        half = 330  # the legs stand outside the lane one walks in
         for s in (-1, 1):
-            m.tube([V(s * (half + 16), -20, 0), V(s * (half + 10), 62, 0)], [74, 56], 6, "stonewall", (None, "snow"), around=3)
-            m.tube([V(s * (half + 10), 40, 0), V(s * (half - 4), 260, 0), V(s * (half - 34), 458 + 6 * s, 0)], [38, 33, 28], 6, "wood_log")
-            m.tube([V(s * (half + 96), -16, 0), V(s * (half - 8), 236, 0)], [22, 17], 5, "wood_log", tint=DARK)
-            m.tube([V(s * (half + 1), 150, 0), V(s * (half - 1), 176, 0)], [41, 40], 6, "rope", tile=64, around=3)
-            m.tube([V(s * (half - 14), 300, 0), V(s * (half - 92), 314, 0)], [10, 8], 4, "wood_log", (None, "wood_end"))
-            self.lantern(m, V(s * (half - 78), 306, 0))
-        m.tube([V(-half - 130, 388, 0), V(-half * 0.5, 418, 0), V(half * 0.5, 416, 0), V(half + 134, 380, 0)], [24, 30, 30, 22], 6, "wood_log", ("wood_end", "wood_end"))
-        m.tube([V(-half - 30, 344, 0), V(half + 30, 350, 0)], 17, 5, "wood_log", ("wood_end", "wood_end"), tint=DARK)
-        # curved shingle roof, higher at both ends
-        xs, hs = [-half - 176, -half * 0.55, half * 0.55, half + 180], [512, 484, 482, 520]
+            m.tube([V(s * (half + 16), -20, 0), V(s * (half + 10), 66, 0)], [74, 56], 6, "stonewall", (None, "snow"), around=3)
+            m.tube([V(s * (half + 10), 44, 0), V(s * (half - 4), 300, 0), V(s * (half - 30), 560 + 6 * s, 0)], [40, 35, 29], 6, "wood_log")
+            m.tube([V(s * (half + 112), -16, 0), V(s * (half - 6), 280, 0)], [24, 18], 5, "wood_log", tint=DARK)
+            m.tube([V(s * (half + 3), 170, 0), V(s * (half + 1), 198, 0)], [42, 41], 6, "rope", tile=64, around=3)
+            m.tube([V(s * (half - 14), 396, 0), V(s * (half - 104), 412, 0)], [11, 8], 4, "wood_log", (None, "wood_end"))
+            self.lantern(m, V(s * (half - 88), 406, 0))
+        # everything over the lane stays above 350: the camera passes at 315
+        m.tube([V(-half - 130, 484, 0), V(-half * 0.5, 512, 0), V(half * 0.5, 510, 0), V(half + 134, 478, 0)], [25, 31, 31, 23], 6, "wood_log", ("wood_end", "wood_end"))
+        xs, hs = [-half - 170, -half * 0.55, half * 0.55, half + 176], [614, 584, 582, 622]  # shingle roof, higher at both ends
         t = V(0, 14, 0)
         for s in (-1, 1):
             for i in range(3):
                 a, b = V(xs[i], hs[i], 0), V(xs[i + 1], hs[i + 1], 0)
-                lo0, lo1 = a + V(8 if i == 0 else 0, -62, 92 * s), b + V(-8 if i == 2 else 0, -62, 92 * s)
+                lo0, lo1 = a + V(8 if i == 0 else 0, -62, 96 * s), b + V(-8 if i == 2 else 0, -62, 96 * s)
                 m.quad(lo0, lo1, b, a, "roof_wood", V(0, 1, s), tile=130)
                 m.quad(lo0 - t, lo1 - t, lo1, lo0, "wood_planks", V(0, 0, s), turn=True, tint=DARK)
                 m.quad(lo0 - t, lo1 - t, b - t, a - t, "roof_wood", V(0, -1, 0), tint=DARKER)
+                if s > 0:
+                    self.snow(m, (lo0, lo1, b, a), ((0.0, 0.8), (0.1, 0.95), (1, 0.15))[i])
             for x, a in ((-1, V(xs[0], hs[0], 0)), (1, V(xs[3], hs[3], 0))):
-                lo = a + V(-8 * x, -62, 92 * s)
+                lo = a + V(-8 * x, -62, 96 * s)
                 m.quad(lo - t, a - t, a, lo, "wood_planks", V(x, 0, 0), turn=True, tint=DARK)
-            mid = V(xs[1], hs[1] - 62, 92 * s), V(xs[2], hs[2] - 62, 92 * s), V(xs[2], hs[2], 0), V(xs[1], hs[1], 0)
-            self.snow(m, mid, [(0, 0.35), (0.45, 0.5), (0.9, 0.25), (1, 0.97), (0, 0.97)], V(0, 1, s))
         m.tube([V(x + (-16 if i == 0 else 16 if i == 3 else 0), h + 4, 0) for i, (x, h) in enumerate(zip(xs, hs))], [15, 13, 13, 15], 4, "wood_log", ("wood_end", "wood_end"), roll=math.pi / 4)
-        self.sign(m, "arch", (0, 270, 0), 290, 98, ropes=28, lean=4)
+        self.sign(m, "arch", (0, 404, 0), 300, 98, ropes=34, lean=3)
         for s in (-1, 1):
             self.round_solid("arch", p + V(s * (half + 30), 0, 0), 84, 6)
 
@@ -110,20 +109,20 @@ class Plaza(Base):
             m.quad(ib[k], ib[k + 1], it[k + 1], it[k], "stonewall", -e, uv=(k * 0.5, 0, k * 0.5 + 0.5, 0.3), tint=DARKER)
         m.face(ib[:n], "iron", [(0.5, 0.5)] * n, V(0, 1, 0), tint=(0.55, 0.8, 1.0))
         for s in (-1, 1):
-            m.tube([V(s * 84, 40, 0), V(s * 78, 232, 0)], [15, 13], 5, "wood_log")
-        m.tube([V(-112, 150, 0), V(108, 154, 0)], 13, 5, "wood_log", ("wood_end", "wood_end"), tint=DARK)
-        m.tube([V(-20, 151, 0), V(24, 152, 0)], 18, 5, "rope", ("rope", "rope"), tile=64)
-        m.tube([V(6, 140, 14), V(6, 86, 16)], 4, 3, "rope", tile=64)
+            m.tube([V(s * 84, 40, 0), V(s * 78, 200, 0)], [15, 13], 5, "wood_log")
+        m.tube([V(-112, 138, 0), V(108, 141, 0)], 13, 5, "wood_log", ("wood_end", "wood_end"), tint=DARK)
+        m.tube([V(-20, 139, 0), V(24, 140, 0)], 18, 5, "rope", ("rope", "rope"), tile=64)
+        m.tube([V(6, 128, 14), V(6, 86, 16)], 4, 3, "rope", tile=64)
         self.bucket(m, V(6, 58, 16))
         t = V(0, 13, 0)
         for s in (-1, 1):
-            a, b, t0, t1 = V(-128, 196, 78 * s), V(126, 204, 78 * s), V(-122, 262, 0), V(120, 256, 0)
+            a, b, t0, t1 = V(-124, 168, 70 * s), V(122, 174, 70 * s), V(-118, 222, 0), V(116, 217, 0)
             m.quad(a, b, t1, t0, "thatch", V(0, 1, s), tile=120)
             m.quad(a - t, b - t, b, a, "thatch", V(0, 0, s), tile=120)
             m.quad(a - t, b - t, t1 - t, t0 - t, "thatch", V(0, -1, 0), tint=DARKER, tile=120)
             for x, p, q in ((-1, a, t0), (1, b, t1)):
                 m.quad(p - t, q - t, q, p, "thatch", V(x, 0, 0), tile=120)
-        m.tube([V(-136, 264, 0), V(132, 258, 0)], 11, 4, "wood_log", ("wood_end", "wood_end"), roll=math.pi / 4)
+        m.tube([V(-132, 224, 0), V(128, 219, 0)], 10, 4, "wood_log", ("wood_end", "wood_end"), roll=math.pi / 4)
         self.round_solid("well", o, 106, 8)
 
     def shed(self):
@@ -134,15 +133,15 @@ class Plaza(Base):
         W, D = 180, 110
         pale = (0.95, 0.9, 0.86)
         for s in (-1, 1):
-            m.tube([V(s * W, -14, D), V(s * W - 4, 262, D + 6)], [20, 17], 5, "wood_log")
+            m.tube([V(s * W, -14, D), V(s * W - 4, 234, D + 6)], [20, 17], 5, "wood_log")
             m.hexa([V(s * W - 6, -6, -D), V(s * W + 6, -6, -D), V(s * W + 6, -6, D), V(s * W - 6, -6, D)],
-                   [V(s * W - 6, 196, -D), V(s * W + 6, 196, -D), V(s * W + 6, 246, D), V(s * W - 6, 246, D)], "wood_planks", skip="bt02", tint=pale)
-        m.hexa([V(-W, -6, -D - 6), V(W, -6, -D - 6), V(W, -6, -D + 6), V(-W, -6, -D + 6)], [V(-W, 198, -D - 6), V(W, 198, -D - 6), V(W, 200, -D + 6), V(-W, 200, -D + 6)],
+                   [V(s * W - 6, 172, -D), V(s * W + 6, 172, -D), V(s * W + 6, 218, D), V(s * W - 6, 218, D)], "wood_planks", skip="bt02", tint=pale)
+        m.hexa([V(-W, -6, -D - 6), V(W, -6, -D - 6), V(W, -6, -D + 6), V(-W, -6, -D + 6)], [V(-W, 172, -D - 6), V(W, 172, -D - 6), V(W, 174, -D + 6), V(-W, 174, -D + 6)],
                "wood_planks", skip="bt13", tint=pale)
-        lo = [V(-W - 46, 182, -D - 44), V(W + 40, 186, -D - 44), V(W + 48, 262, D + 62), V(-W - 40, 246, D + 62)]
+        lo = [V(-W - 46, 156, -D - 44), V(W + 40, 160, -D - 44), V(W + 48, 234, D + 62), V(-W - 40, 218, D + 62)]
         m.hexa(lo, [p + V(0, 18, 0) for p in lo], {"*": "wood_planks", "t": "roof_wood", "b": "roof_wood"}, skip="", tile=170)
-        self.snow(m, [p + V(0, 18, 0) for p in lo], [(0.01, 0.01), (0.66, 0.01), (0.6, 0.46), (0.36, 0.41), (0.01, 0.6)], V(0, 1, 0))
-        m.tube([V(-W - 10, 226, D + 20), V(W + 14, 236, D + 20)], 14, 4, "wood_log", ("wood_end", "wood_end"), roll=math.pi / 4)
+        self.snow(m, [p + V(0, 18, 0) for p in lo], (0.05, 0.95))
+        m.tube([V(-W - 10, 200, D + 20), V(W + 14, 209, D + 20)], 14, 4, "wood_log", ("wood_end", "wood_end"), roll=math.pi / 4)
         m.box(V(-78, 0, -52), (160, 62, 92), {"*": "wood_planks", "t": "hay"}, top=1.08, tint=(1, 0.95, 0.9))  # feed trough
         m.cone(V(-78, 60, -52), 46, 44, 6, "hay", tint=(1.5, 1.4, 1.2))
         self.sack(m, V(64, 0, -54), 0.5, 1.15)
@@ -151,6 +150,15 @@ class Plaza(Base):
         m.box(V(0, 128, -D + 24), (340, 9, 40), "wood_planks", skip="0", turn=True)
         for x in (-110, 60):
             self.pot(m, V(x, 137, -D + 24))
+        # the side seen from the round pen: frame, crossed braces, a shutter, firewood stacked under the eave
+        x = -W - 13
+        for z0, y0, z1, y1 in ((-D + 4, 20, D - 4, 20), (-D + 4, 158, D - 4, 200), (-D + 10, 24, 0, 170), (D - 10, 24, 0, 170)):
+            k = V(0, 9, 0)
+            m.quad(V(x, y0 - 9, z0), V(x, y1 - 9, z1), V(x, y1 + 9, z1), V(x, y0 + 9, z0), "driftwood", V(-1, 0, 0), turn=True, tint=(0.9, 0.78, 0.62))
+        for z in (-D, D - 14):
+            m.box(V(x + 2, -6, z), (18, 176 if z < 0 else 218, 20), "wood_log", skip="b")
+        for q, (z, y) in enumerate(((-78, 16), (-46, 17), (-14, 16), (18, 17), (50, 15), (-62, 45), (-30, 46), (2, 45), (34, 46), (-46, 74), (-14, 75), (14, 73))):
+            m.tube([V(x - 64 - self.r.uniform(0, 12), y, z), V(x - 4, y, z)], 15 + self.j(2), 5, "wood_log", ("wood_end", None), roll=q)
         for z, rake in ((-40, False), (22, True)):  # tools leaning on the outer wall
             a = V(W + 14, 166, z + 8)
             m.tube([V(W + 56, 0, z), a], 5, 3, "wood_log")
@@ -166,6 +174,7 @@ class Plaza(Base):
         m = self.mesh("prop_plaza_board")
         o = self.centre + V(400, 0, -330)
         m.fr, yaw = self.facing(o, self.centre)
+        m.fr.m[1] = m.fr.m[1] * 0.80  # its top under 190: a head behind it still shows
         for s in (-1, 1):
             m.tube([V(s * 92, -14, 0), V(s * 88 + 3, 214 + 6 * s, 0)], [15, 13], 5, "wood_log")
         m.hexa([V(-82, 70, -7), V(82, 66, -7), V(82, 66, 7), V(-82, 70, 7)], [V(-82, 182, -7), V(82, 178, -7), V(82, 178, 7), V(-82, 182, 7)], "wood_planks", skip="13", turn=True)
@@ -184,7 +193,7 @@ class Plaza(Base):
         m = self.mesh("prop_item_box")
         o = V(*self.layout["item_box"]["pos"])
         m.fr, yaw = self.facing(o, self.centre + V(0, 0, 520))
-        m.box(V(0, -8, 0), (236, 20, 164), "rock", top=0.95)
+        m.box(V(0, -8, 0), (208, 20, 134), "rock", top=0.95)
         m.box(V(0, 12, 0), (180, 56, 104), "wood_planks", top=1.06, skip="bt", turn=True, tint=(0.95, 0.72, 0.6))
         arc = [(58 * math.cos(t), 68 + 46 * math.sin(t)) for t in (math.pi * k / 5 for k in range(6))]
         for (z0, y0), (z1, y1) in zip(arc, arc[1:]):
@@ -199,7 +208,7 @@ class Plaza(Base):
             m.tube([V(s * 88, 52, 0), V(s * 128, 64, 10), V(s * 142, 104, -4)], [13, 10, 3], 4, "antler", tile=100)
             m.quad(V(s * 70 - 9, 12, 54), V(s * 70 + 9, 12, 54), V(s * 70 + 9, 70, 58.5), V(s * 70 - 9, 70, 58.5), "iron", V(0, 0, 1), tile=90)
         m.tube([V(0, 62, 52), V(0, 62, 65)], [22, 19], 6, "iron", (None, "gold"), tile=90)
-        self.solid("item_box", o, (244, 170), yaw)
+        self.solid("item_box", o, self.layout["item_box"]["walls"], yaw)
 
     def dressing(self):
         m = self.mesh("prop_plaza_dressing")

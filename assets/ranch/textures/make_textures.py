@@ -1210,6 +1210,86 @@ def t_mushroom(rng, n):
     return np.where((R > 1.02)[..., None], hexc("7b6448"), a)
 
 
+# ---------------------------------------------------------------- edges: a strip, inside at the top, nothing at the bottom, repeats along u
+def edge_strip(rng, field, rim, cut, crumbs, soft):
+    """field: the ground's own paint (n x n); cut / crumbs: marks that eat the edge, marks that spill over it. Gives n/2 rows."""
+    n = len(field)
+    h = n // 2
+    a = field[:h].copy()
+    line = h * (0.50 + 0.07 * noise(rng, n, 26)[0] + 0.035 * noise(rng, n, 9)[0])
+    yy = np.mgrid[0:h, 0:n][0]
+    m = Paint(np.where(yy < line, 255.0, 0.0), (True, False))
+    c = Paint(a, (True, False))
+    for kind, marks in ((255, crumbs), (0, cut)):
+        for _ in range(marks["count"]):
+            x = rng.random() * n
+            y = line[int(x)] + rng.normal(marks["at"], marks["spread"]) * h
+            if marks.get("blade"):
+                m.stroke(x, y, -math.pi / 2 + rng.normal(0, 0.4), rng.uniform(0.6, 1.3) * marks["size"], marks["size"] * 0.17, kind, rng.normal(0, 0.5), (0.8, 0.05), 4)
+            else:
+                r = marks["size"] * rng.uniform(0.4, 1.2)
+                s = rng.integers(1 << 30)
+                m.blob(np.random.default_rng(s), x, y, r * 1.5, r * 0.8, kind, 0, 0.3, 9)
+                if kind and rng.random() < 0.5:
+                    c.blob(np.random.default_rng(s), x, y, r * 1.5, r * 0.8, field[int(y) % h, int(x)] * rng.uniform(0.85, 1.1), 0, 0.3, 9)
+    mask = m.arr() / 255
+    near = ndimage.gaussian_filter(mask, 11, mode=("nearest", "wrap"))
+    a = c.arr()
+    k = (np.clip(1 - near, 0, 0.5) * 2)[..., None]  # the rim, painted only where there is something
+    a = a * (1 - rim[1] * k) + rim[0] * rim[1] * k
+    al = ndimage.gaussian_filter(mask, soft, mode=("nearest", "wrap"))
+    al[:10], al[-10:] = 1, 0
+    keep = ndimage.gaussian_filter(mask[..., None] * a, (6, 6, 0), mode=("nearest", "wrap", "nearest")) / np.maximum(ndimage.gaussian_filter(mask, 6, mode=("nearest", "wrap")), 1e-3)[..., None]
+    a = np.where(mask[..., None] > 0.5, a, np.where(near[..., None] > 0.02, keep, a.mean((0, 1))))
+    return a, al.reshape(h // K, K, n // K, K).mean((1, 3)) * 255
+
+
+def same(name, n):
+    """The very picture painted for another texture, before its reduction."""
+    return globals()["t_" + name](np.random.default_rng(zlib.crc32(name.encode())), n)
+
+
+def t_path_edge_t(rng, n):
+    return edge_strip(rng, same("path", n), (hexc("4f4636"), 0.35), {"count": 520, "at": 0.10, "spread": 0.10, "size": 34, "blade": True},
+                      {"count": 130, "at": 0.06, "spread": 0.13, "size": 8}, 3.5)
+
+
+def t_sand_edge_t(rng, n):
+    return edge_strip(rng, same("sand", n), (hexc("7d6f57"), 0.35), {"count": 260, "at": 0.10, "spread": 0.10, "size": 30, "blade": True},
+                      {"count": 170, "at": 0.05, "spread": 0.14, "size": 9}, 3.5)
+
+
+def t_snow_edge_t(rng, n):
+    return edge_strip(rng, same("snow", n), (hexc("9fb0c9"), 0.55), {"count": 120, "at": 0.02, "spread": 0.07, "size": 24, "blade": True},
+                      {"count": 110, "at": 0.05, "spread": 0.10, "size": 13}, 4.0)
+
+
+def t_snow_roof_a(rng, n):
+    """Snow left on a roof slope: lies along the ridge (top of the picture), thins out downward, with a thick shaded lip."""
+    h = n // 2
+    a = same("snow", n)[:h]
+    x = np.arange(n) / n
+    low = 0.56 + 0.13 * noise(rng, n, 46)[0] + 0.07 * noise(rng, n, 15)[0]
+    low = low * sstep(0.0, 0.10, x) * sstep(1.0, 0.90, x) + 0.02
+    bare = rng.uniform(0.35, 0.65)  # the sun has eaten one place
+    low = np.clip(low * (1 - 0.55 * np.exp(-((x - bare) / 0.09) ** 2)), 0, 0.93)
+    yy = np.mgrid[0:h, 0:n][0] / h
+    m = Paint(np.where(yy < low, 255.0, 0.0), F)
+    for _ in range(14):
+        cx = rng.uniform(0.08, 0.92)
+        r = rng.uniform(5, 12)
+        m.blob(rng, cx * n, (low[int(cx * n)] + rng.uniform(0.03, 0.12)) * h, r * 1.5, r * 0.8, 255)
+    mask = m.arr() > 127
+    lip = mask & ~np.roll(mask, -15, 0)
+    lip2 = mask & ~np.roll(mask, -6, 0)
+    a = np.where(lip[..., None], a * 0.45 + hexc("a9b9d1") * 0.55, a)
+    a = np.where(lip2[..., None], hexc("7f91ae"), a)
+    al = mask.reshape(h // K, K, n // K, K).mean((1, 3))
+    a = np.where(mask[..., None], a, a[mask].mean(0))
+    return a, np.where(al > 0.45, 255, 0)
+
+
+
 T, U, F = (True, True), (True, False), (False, False)
 # name: (size, colours, wraps (u, v), dither, sharpening)
 LIST = {
@@ -1220,11 +1300,13 @@ LIST = {
     "net_a": (64, 16, T), "grass_tuft_a": (64, 16, F), "leaves_a": (128, 256, F), "flowers_a": (64, 16, F), "hay": (128, 16, T),
     "water_t": (64, 16, T), "sign": (64, 16, F), "mushroom": (64, 16, F), "sky": (128, 256, U), "mountains_a": (128, 256, U),
     "pine_a": (128, 16, F), "bush_a": (64, 16, F),
+    # half as high as wide
+    "path_edge_t": (128, 16, U), "sand_edge_t": (128, 16, U), "snow_edge_t": (128, 16, U), "snow_roof_a": (128, 16, F),
 }
 
 
-def tmh_bytes(size, colours):
-    return size * size // (2 if colours == 16 else 1) + colours * 4 + 48
+def tmh_bytes(size, colours, name=""):
+    return size * size // (2 if "edge" in name or "roof_a" in name else 1) // (2 if colours == 16 else 1) + colours * 4 + 48
 
 
 def make(name):
@@ -1234,7 +1316,7 @@ def make(name):
     alpha = None
     if isinstance(out, tuple):
         a, alpha = out
-        if a.shape[0] != size:
+        if a.shape[1] != size:
             a = reduce(a, 0.4, wrap)
     else:
         a = reduce(out, 0.15 if name == "sky" else 0.55, wrap)
@@ -1262,7 +1344,7 @@ def main():
     with ProcessPoolExecutor(min(6, os.cpu_count())) as ex:
         for n in ex.map(work, [(n, outs) for n in names]):
             print(n, LIST[n][0], LIST[n][1])
-    print("TMH total", sum(tmh_bytes(*v[:2]) for v in LIST.values()), "bytes,", len(LIST), "textures")
+    print("TMH total", sum(tmh_bytes(*v[:2], k) for k, v in LIST.items()), "bytes,", len(LIST), "textures")
 
 
 if __name__ == "__main__":

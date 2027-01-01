@@ -37,9 +37,7 @@ class Pens(Base):
             for q in range(2):
                 p0, p1, h0, h1 = row[q], row[q + 1], hs[q], hs[q + 1]
                 L = np.linalg.norm(p1 - p0) / 110
-                for side in (1, -1):
-                    d = n * 7 * side
-                    m.quad(self.up(p0, -8) + d, self.up(p1, -8) + d, self.up(p1, h1) + d, self.up(p0, h0) + d, "wicker", n * side, uv=(0, 0.05, L, 0.95))
+                m.quad(self.up(p0, -8), self.up(p1, -8), self.up(p1, h1), self.up(p0, h0), "wicker", n, uv=(0, 0.05, L, 0.95))
             m.tube([self.up(p, h + 2) for p, h in zip(row, hs)], 12, 3, "rope", tile=70, tint=(0.9, 0.8, 0.64))
         # gate: a withy arch and a wicker leaf with crossed sticks
         m.fr = self.gate_frame(pen)
@@ -154,11 +152,11 @@ class Pens(Base):
         f.hexa([V(-142, 0, 88), V(142, 0, 88), V(142, 0, 98), V(-142, 0, 98)], [V(-142, 196, 88), V(142, 196, 88), V(142, 196, 98), V(-142, 196, 98)], "wood_planks", skip="bt13")
         f.hexa([V(-190, 128, -142), V(186, 138, -142), V(182, 222, 128), V(-186, 212, 128)], [V(-194, 146, -142), V(190, 156, -142), V(186, 242, 128), V(-190, 232, 128)],
                {"*": "roof_wood", "1": "wood_planks", "3": "wood_planks"}, skip="")
-        self.snow(f, (V(-194, 146, -142), V(190, 156, -142), V(186, 242, 128), V(-190, 232, 128)), [(0, 1), (0.66, 1), (0.55, 0.6), (0.27, 0.55), (0, 0.8)], V(0, 1, -0.3))
+        self.snow(f, (V(-194, 146, -142), V(190, 156, -142), V(186, 242, 128), V(-190, 232, 128)))
         f.box(V(40, -4, 30), (170, 40, 74), "straw", top=0.72, tint=(1, 0.95, 0.85))
         self.solid("hex_leanto", o + d * 30, (390, 300), math.atan2(f.fr.m[0][2], f.fr.m[0][0]))
         # mushroom logs propped on a bar, and one lying down
-        o = self.up(pen.c + V(-60, 0, 330))
+        o = self.up(pen.c + V(-40, 0, 430))
         f.at(o, 0.25)
         for x in (-120, 120):
             f.tube([V(x - 10, -8, 22), V(x + 6, 104, -6)], [11, 9], 4, "wood_log", (None, "wood_end"))
@@ -171,12 +169,12 @@ class Pens(Base):
                 e = unit(V(dx * 0.7, 0.35, s * 0.7))
                 self.mushroom(f, lo + (hi - lo) * t + e * 10, e, 21 + self.j(4), stem=False)
         self.solid("hex_logs", o, (300, 170), 0.25)
-        o = self.up(pen.c + V(-90, 0, -330))
+        o = self.up(pen.c + V(-60, 0, -440))
         f.at(o, -0.5)
         f.tube([V(-110, 26, 0), V(112, 30, 8)], [36, 31], 7, "wood_log", ("wood_end", "wood_end"))
         for x, z, r in ((-58, 14, 26), (-10, -10, 20), (60, 10, 29)):
             self.mushroom(f, V(x, 54, z), V(0.1, 1, z / 40), r)
-        self.round_solid("hex_log", o, 120, 6)
+        self.round_solid("hex_log", o, 112, 6)
 
     # ---- pond pen: driftwood and rope, jetty ----
     def pond_pen(self):
@@ -283,7 +281,7 @@ class Pens(Base):
                     j += 1
                 for yy in (28, 62):
                     y = V(0, row[i][2] + yy, 0)
-                    for side, off in ((1, 28), (-1, 13)) if yy > 50 else ((1, 28),):
+                    for side, off in ((1, 35), (-1, 20)) if yy > 50 else ((1, 35),):
                         p, q = a + t * (row[i][0] + 2) + n * off * side + y, a + t * (row[j][1] - 2) + n * off * side + y
                         m.quad(p, q, q + V(0, 11, 0), p + V(0, 11, 0), "iron", n * side, tile=90)
                 i = j + 1
@@ -329,7 +327,7 @@ class Pens(Base):
             q = (i + 1) % 6
             e = (slab[i] + slab[q]) / 2
             f.quad(slab[i], slab[q], top[q], top[i], "rock", V(e[0], 30, e[2]))
-            f.face([top[i], top[q], V(0, 196, 0)], "snow" if i in (0, 1, 5) else "rock", [(0, 0), (1, 0), (0.5, 0.8)], V(0, 1, 0))
+            f.face([top[i], top[q], V(0, 196, 0)], "cliff_snow", [(i * 0.5, 0.22 if i in (2, 3, 4) else 0.5), (i * 0.5 + 0.5, 0.22 if i in (1, 2, 3) else 0.5), (i * 0.5 + 0.25, 0.97)], V(0, 1, 0))
         f.face(slab, "rock", [(p[0] / 150, p[2] / 150) for p in slab], V(0, -1, 0), tint=DARK)
         f.box(V(6, -6, -6), (150, 26, 120), "straw", top=0.7)
         f.box(V(238, -10, 70), (70, 52, 62), "rock", top=0.62, yaw=0.5)
@@ -387,9 +385,10 @@ class Pens(Base):
         self.fence_wall(pen, 400, 32)
         # open stable with three stalls at the back
         f = self.mesh("prop_pen_long_stable")
-        d = unit(pen.gate - pen.c)
-        o = pen.c - d * (self.data["long"]["extent"][1] / 2 - 170)
+        d = pen.w
         u = V(-d[2], 0, d[0])
+        ex, ez = self.data["long"]["extent"]
+        o = pen.c - d * (ez / 2 - 205) + u * (ex / 2 - 430)  # in the corner: the rest of the pen stays free for an animal to turn
         f.fr = Frame(self.up(o), u=u, w=d)
         W, zb, zf = 300, -104, 104
         for k in range(4):
@@ -416,10 +415,9 @@ class Pens(Base):
             f.quad(lo[0] - drop, lo[2] - drop, hi[2] - drop, hi[0] - drop, "roof_wood", V(0, -1, -0.2 * s), tint=DARKER)
             for x, a, b in ((-1, lo[0], hi[0]), (1, lo[2], hi[2])):
                 f.quad(a - drop, b - drop, b, a, "wood_planks", V(x, 0, 0), turn=True, tint=DARK)
-        left = V(x0, 172, 158), V(0, 164, 161), V(0, 276, 0), V(x0, 290, 0)
-        right = V(0, 164, 161), V(x1, 174, 158), V(x1, 288, 0), V(0, 276, 0)
-        self.snow(f, left, [(0.01, 0.4), (0.42, 0.7), (0.72, 0.62), (0.84, 0.97), (0.01, 0.97)], V(0, 1, 1))
-        self.snow(f, right, [(0.35, 0.97), (0.68, 0.6), (0.99, 0.28), (0.99, 0.97)], V(0, 1, 1))
+        e = 158 * 1.02
+        self.snow(f, (V(x0, 172, 158), V(0, 164, e), V(0, 276, 0), V(x0, 290, 0)))
+        self.snow(f, (V(0, 164, e), V(x1, 174, 158), V(x1, 288, 0), V(0, 276, 0)), (0.85, 0.05))
         f.tube([V(x0 - 14, 292, 0), V(0, 279, 0), V(x1 + 14, 291, 0)], 13, 4, "wood_log", ("wood_end", "wood_end"), roll=math.pi / 4)
         f.box(V(-196, 0, -46), (170, 44, 78), "straw", top=0.66)
         f.box(V(200, 0, -62), (170, 58, 52), {"*": "wood_planks", "t": "hay"}, top=1.12)
@@ -435,12 +433,13 @@ class Pens(Base):
         m.at(c)
         prof = [(R, -14), (R * 1.05, H * 0.32), (R * 0.96, H * 0.60), (R * 0.62, H * 0.85), (26, H * 0.985)]
         rib = [[V(r * math.cos(a), y, r * math.sin(a)) for r, y in prof] for a in (math.radians(22.5 + 45 * k) for k in range(8))]
+        face = max(range(8), key=lambda k: unit((rib[k][1] + rib[(k + 1) % 8][1]) * V(1, 0, 1)) @ pen.w)
         for r in rib:
             m.tube(r, [22, 18, 16, 13, 9], 3, "wood_log")
         for k in range(8):
             a, b = rib[k], rib[(k + 1) % 8]
             n = unit((a[1] + b[1]) * V(1, 0, 1))
-            door = k == 7  # the side facing the gate
+            door = k == face  # the side of the gate
             lo = [a[0] * V(1, 0, 1), b[0] * V(1, 0, 1)]
             for i in range(4):
                 if door and i == 0:
@@ -452,11 +451,9 @@ class Pens(Base):
             for i, r in ((1, 10), (2, 9)):
                 m.tube([a[i], b[i]], r, 3, "rope" if i != 1 else "wood_log", tile=64 if i != 1 else 150)
             if not door:  # kick board
-                i0, i1, o0, o1 = lo[0] * 0.965, lo[1] * 0.965, lo[0] * 1.02, lo[1] * 1.02
+                o0, o1 = lo[0] * 1.01, lo[1] * 1.01
                 y, d = V(0, 46 + self.j(5), 0), V(0, 10, 0)
                 m.quad(o0 - d, o1 - d, o1 + y, o0 + y, "wood_planks", n, turn=True)
-                m.quad(i0 - d, i1 - d, i1 + y, i0 + y, "wood_planks", -n, turn=True)
-                m.quad(o0 + y, o1 + y, i1 + y, i0 + y, "wood_planks", V(0, 1, 0), turn=True)
         top = V(0, H * 0.985, 0)
         m.cone(top - V(0, 12, 0), 54, 44, 6, "thatch", rim=10, tile=100, under="thatch")
         m.tube([top + V(0, 22, 0), top + V(4, 76, 2)], [8, 5], 4, "wood_log")

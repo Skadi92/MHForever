@@ -100,10 +100,8 @@ class Mesh:
             self.face([a, b, c, d], mat, t, out, tint=tint)
 
     def sheet(self, pts, mat, uv, out, tint=None):
-        """Thin sheet seen from both sides: two faces a hair apart."""
-        d = unit(out) * 0.6
-        for s in (1, -1):
-            self.face([np.asarray(p, float) + d * s for p in pts], mat, uv, d * s, tint=tint)
+        """Thin sheet: one face, the game draws both sides of everything."""
+        self.face(pts, mat, uv, out, tint=tint)
 
     def hexa(self, lo, hi, mats, skip="b", tile=150.0, tint=None, turn=False):
         """Eight-corner block: lo and hi are 4 corners in the same turning order. mats: one name or {side: name}; sides 0..3, t, b."""

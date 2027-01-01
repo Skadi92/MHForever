@@ -1,0 +1,22 @@
+{
+ "version": 3,
+ "measured": {"hunter_height": 170, "town_camera": "eye 306 above the ground and 624 behind the hunter, looks 185 above the ground, vertical fov 0.9935 rad (56.9 deg) at 480x272", "farm_cliffs": "700 to 2200 high"},
+ "owner": "agent retouches since version 3 (the only one who edits this file; say what changed in notes/retouches.md)",
+ "units": "game units; Y up; ground y=0 at the plaza; hunter about 170 tall (measure it); x,z in 0..20000, collision cells of 500",
+ "walkable": {"center": [10000, 10000], "shape": "valley about 6000 (x) by 5400 (z). The town camera stands 620 south of the hunter and goes through everything: the walkable edge (col_wall_valley) is drawn so that nothing tall stands in the 640 units south of any place, with a low stony bank between it and the cliffs",
+  "south_edge_z": 12160, "side_radius": 3020, "entrance_lane": {"half_width": 262, "to_z": 13130}},
+ "entrance": {"pos": [10000, 0, 12750], "facing": "toward -z", "look": "wooden arch with its sign hung above 350 (the camera passes at 315), path coming from the cliff gap", "exit_point": {"pos": [10000, 0, 12950], "radius": 220}},
+ "plaza": {"center": [10000, 0, 10600], "radius": 520, "content": "well, feed shed (1 side open), notice board, Item Box"},
+ "item_box": {"pos": [10430, 0, 10830], "radius": 240, "walls": [212, 138]},
+ "paths": [[10000,12950, 10000,10600], [10000,10600, 8700,10900], [10000,10600, 11300,10900], [10000,10600, 10000,8900], [10000,9300, 8750,8700], [10000,9300, 11250,8700], [10000,8900, 10000,8290], [10000,9880, 9150,10020, 8300,9850]],
+ "brook": {"points": [[6800,7960],[7060,8040],[7230,8170],[7430,8300]], "width": 120, "note": "enters the pond pen through its west side, water falls from about y=+20 at the cliff to -25; leave the fence over it, posts on the banks"},
+ "terrace_steps": {"y60_edge_x": 11680, "y130_edge_x": 12130, "ramps": "edge 1 is a ramp round z=8700 (in front of the gate), edge 2 round z=8180; elsewhere a rock face. Edges run along z and wobble by 40. The ground east of the pen stays at 130 and more"},
+ "enclosures": [
+  {"id": "round",    "shape": "circle",    "center": [8050, 0, 10950],  "radius": 640, "gate": [8690, 0, 10950],  "fence": "woven wicker and round posts", "ground": "short grass", "feature": "hay feeder in the middle", "for": "Kelbi"},
+  {"id": "hex",      "shape": "hexagon",   "center": [11950, 0, 10950], "radius": 680, "gate": [11361, 0, 10950], "fence": "low dry-stone wall with a wooden rail on top", "ground": "mud with a wallow", "feature": "mushroom logs and a lean-to", "for": "Mosswine"},
+  {"id": "pond",     "shape": "kidney",    "center": [8000, 0, 8450],   "extent": [1500, 1150], "gate": [8700, 0, 8700], "fence": "driftwood and rope, lower on the water side", "ground": "sand bank round a shallow pond (water y=-25, bed y=-60)", "feature": "small wooden jetty outside the fence", "for": "small aquatic or wading creature"},
+  {"id": "terraces", "shape": "irregular pentagon", "center": [12050, 0, 8450], "extent": [1400, 1250], "gate": [11350, 0, 8700], "fence": "split logs with iron bands", "ground": "two rock steps (y=60, y=130) with snow patches", "feature": "rock shelter", "for": "Anteka or Blango"},
+  {"id": "long",     "shape": "long rectangle with rounded ends", "center": [9900, 0, 7620], "extent": [2000, 1230], "gate": [10000, 0, 8235], "fence": "horizontal log rails", "ground": "grass and dirt running track", "feature": "open stable in the back left corner; 1,166 deep inside the rails, free circle of 1,100 east of the stable", "for": "Aptonoth or Popo calf"},
+  {"id": "aviary",   "shape": "octagonal cage with a dome", "center": [8300, 0, 9420], "radius": 330, "height": 620, "gate": [8300, 0, 9750], "fence": "bent wood ribs and netting (alpha texture)", "ground": "straw", "feature": "perches; its back stands against the pond pen, so that nobody can walk behind it", "for": "small flying creature"}
+ ]
+}

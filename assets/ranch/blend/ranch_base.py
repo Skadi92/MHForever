@@ -13,7 +13,7 @@ from ranch_mesh import Frame, Mesh, V, unit
 FRESH = (1.0, 0.86, 0.66)  # new, pale wood: driftwood texture warmed up
 DARK = (0.72, 0.66, 0.64)
 DARKER = (0.5, 0.46, 0.46)
-GATE = {"round": 210, "hex": 220, "pond": 210, "terraces": 220, "long": 240, "aviary": 170}  # opening between the gate posts
+GATE = {"round": 210, "hex": 220, "pond": 210, "terraces": 220, "long": 300, "aviary": 170}  # opening between the gate posts
 
 
 class Ground:
@@ -117,7 +117,7 @@ class Base:
         self.layout = layout
         self.pens = {p["id"]: Pen(p) for p in layout["enclosures"]}
         self.data = {p["id"]: p for p in layout["enclosures"]}
-        self.meshes, self.walls, self.solids = [], {}, []
+        self.meshes, self.walls, self.solids, self.snows = [], {}, [], []
         self.r = random.Random(11)
 
     def j(self, a):
@@ -203,12 +203,16 @@ class Base:
         self.face(quads, out[-1], inn[-1])
 
     # ---- shared pieces ----
-    def snow(self, m, roof, outline, up, lift=6):
-        """Snow lying on a roof slope. roof: its corners (two along the eave, two along the ridge), outline: (along, up the slope) from 0 to 1."""
-        a, b, c, d = roof
-        pts = [(a * (1 - s) + b * s) * (1 - t) + (d * (1 - s) + c * s) * t + V(0, lift, 0) for s, t in outline]
-        L, H = np.linalg.norm(b - a) / 170, np.linalg.norm(d - a) / 170
-        m.face(pts, "snow", [(s * L, t * H) for s, t in outline], up)
+    def snow(self, m, roof, u=(0, 1), v=(0.02, 0.98)):
+        """Snow on a roof panel: the panel's own four corners again (two along the eave, two along the ridge), with a cut-out picture.
+        Same corners, same depth: nothing can flicker. Kept in a last node of its own, drawn after every roof."""
+        uv = [(u[0], v[0]), (u[1], v[0]), (u[1], v[1]), (u[0], v[1])]
+        self.snows.append(([m.fr.p(p) for p in roof], uv, m.fr.d(V(0, 1, 0))))
+
+    def lay_snow(self):
+        m = self.mesh("prop_zz_snow")
+        for pts, uv, up in self.snows:
+            m.face(pts, "snow_roof_a", uv, up, tint=(1.0, 1.02, 1.05), world=True)
 
     def sign(self, m, pen, c, w=124, h=108, ropes=0.0, lean=0.0):
         """Hanging board with the pen's pictogram on both faces; c = middle of the board in the gate's axes."""

@@ -13,13 +13,14 @@ import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.geometry import delaunay_2d_cdt
-from shapely.geometry import LineString, Point, Polygon
+from shapely.geometry import LineString, Point, Polygon, box
+from shapely.affinity import translate
 from shapely.ops import unary_union
 from shapely.prepared import prep
 
 LAYOUT, PENS, TEXTURES, OUT = sys.argv[1:5]
 L = json.load(open(LAYOUT))
-PEN = {k: Polygon(v) for k, v in json.load(open(PENS)).items()}
+PEN = {k: Polygon(v) for k, v in json.load(open(PENS)).items() if not k.startswith("_")}
 RNG = np.random.default_rng(1207)
 TILE = {"grass": 420, "grass_dirt": 420, "path": 380, "mud": 400, "sand": 400, "straw": 300, "snow": 420, "rock": 300, "cliff": 720, "stonewall": 190}
 
@@ -76,21 +77,25 @@ for i, p in enumerate(L["paths"]):
     wide = 135 if i == 0 or i == 3 else 62 if i == len(L["paths"]) - 1 else 95
     paths.append(curve(pts).buffer(wide, quad_segs=3))
 paths.append(CORRIDOR.buffer(135, quad_segs=3))
-PATH = unary_union(paths + [PLAZA.buffer(330)])
-BROOK = LineString(L["brook"]["points"] + [[7600, 8370]])
+PATH = unary_union(paths + [PLAZA.buffer(430), Point(9560, 10480).buffer(230)])
 
-# foot of the cliffs: a soft rectangle opened by the entrance corridor, at least 190 away from every pen
+# foot of the cliffs. The town camera only looks to -z from 620 south of the hunter: the sides run straight down to the south, so that
+# nothing tall stands south of a place one walks on, and the south face is far behind the walkable edge
 ring = []
-for k in range(160):
-    a = math.tau * k / 160
+for k in range(200):
+    a = math.tau * k / 200
     c, s = math.cos(a), math.sin(a)
-    r = (abs(c / 3200) ** 2.9 + abs(s / 2950) ** 2.9) ** (-1 / 2.9)
-    r += 260 * noise(c * 2.3 + 5, s * 2.3 + 8) + 130 * noise(c * 6 + 50, s * 6)
+    rz, e_ = (3230, 2.9) if s < 0 else (3060, 6.0)
+    r = (abs(c / 3430) ** e_ + abs(s / rz) ** e_) ** (-1 / e_)
+    r += (230 * noise(c * 2.3 + 5, s * 2.3 + 8) + 120 * noise(c * 6 + 50, s * 6)) * (1 - 0.7 * smooth(s * 1.4))
     ring.append((10000 + r * c, 9960 + r * s))
-VALLEY = unary_union([Polygon(ring)] + [PEN[k].buffer(190) for k in PEN] + [CORRIDOR.buffer(330)])
+GAP = LineString([(10000, 12000), (10000, 14150)])
+VALLEY = unary_union([Polygon(ring)] + [PEN[k].buffer(190) for k in PEN] + [GAP.buffer(540, cap_style="flat")])
 VALLEY = Polygon(VALLEY.buffer(140).buffer(-280).buffer(140).exterior)
 ext = VALLEY.exterior
-n = round(ext.length / 320)
+p0 = ext.interpolate(ext.project(Point(L["brook"]["points"][0])))
+BROOK = LineString([(p0.x, p0.y)] + [q for q in L["brook"]["points"] if math.dist(q, (p0.x, p0.y)) > 130 and q[0] > p0.x] + [[7600, 8370]])
+n = round(ext.length / 330)
 at = [ext.length * (k + 0.28 * RNG.uniform(-1, 1)) / n for k in range(n)]
 fall = ext.project(Point(BROOK.coords[0]))
 at = sorted([a for a in at if abs(a - fall) > 170] + [fall - 75, fall + 75])
@@ -105,6 +110,48 @@ VALLEY = Polygon(FOOT)
 FALLCOL = min(range(len(FOOT)), key=lambda i: math.dist(((FOOT[i][0] + FOOT[(i + 1) % len(FOOT)][0]) / 2, (FOOT[i][1] + FOOT[(i + 1) % len(FOOT)][1]) / 2), BROOK.coords[0]))
 FLAT = unary_union([PEN["round"], PEN["hex"], PEN["long"], PEN["aviary"], PLAZA.buffer(520), Point(9560, 10300).buffer(260)])
 EDGE = VALLEY.exterior
+
+# x, z, radius, half height, sink, snow
+ROCKS = [
+    (9560, 12830, 125, 100, .3, 1), (10450, 12850, 135, 110, .3, 1), (9440, 12420, 95, 66, .3, 0), (10640, 12480, 110, 74, .3, 1), (10530, 12330, 58, 40, .3, 0),
+    (6840, 10420, 190, 180, .3, 1), (7170, 10020, 88, 60, .3, 0), (13170, 10080, 200, 190, .3, 1), (12830, 9780, 95, 62, .3, 0), (7150, 8330, 85, 56, .35, 0), (7210, 7850, 75, 52, .35, 1),
+    (8560, 7120, 140, 118, .3, 1), (11620, 7230, 165, 130, .3, 1), (11050, 9330, 105, 68, .35, 0), (11420, 7900, 80, 56, .3, 0),
+    (8930, 11900, 112, 70, .3, 1), (11050, 11900, 85, 52, .3, 0), (12650, 7560, 110, 84, .3, 1), (8030, 9085, 78, 52, .3, 0), (8575, 9040, 84, 58, .3, 1)]
+STACKS = [(6500, 9000, 250, 400), (6500, 11150, 270, 480), (13450, 10950, 280, 470), (13450, 8900, 230, 380), (10350, 6750, 240, 300), (7400, 7230, 250, 330), (12500, 7000, 240, 420)]
+STACKS = [(*EDGE.interpolate(EDGE.project(Point(x, z))).coords[0], r, h) for x, z, r, h in STACKS]  # leaning on the cliffs
+PINES = [(6740, 9800, 820), (6690, 9420, 620), (6720, 11420, 900), (6760, 12080, 700), (9290, 12980, 800), (9080, 13250, 620), (10760, 13010, 880), (10980, 13300, 640),
+         (13270, 11700, 760), (13300, 9480, 760), (11240, 6830, 820), (13200, 7900, 640), (8880, 6830, 680), (12250, 6960, 600)]
+
+# where one walks: a soft rectangle, its south edge and the entrance lane, minus the 640 units north of whatever could hide the hunter.
+# Seen from 315 up and 620 behind, something h high hides a head at 160 as long as it is nearer than 4 (h - 160).
+WALKS = L["walkable"]
+loop = []
+for k in range(160):
+    a = math.tau * k / 160
+    c, s = math.cos(a), math.sin(a)
+    r = (abs(c / WALKS["side_radius"]) ** 7 + abs(s / 4000) ** 7) ** (-1 / 7) + 70 * noise(c * 5 + 20, s * 5 + 3)
+    loop.append((10000 + r * c, 9960 + r * s))
+SOUTH = [(x, WALKS["south_edge_z"] + 55 * noise(x / 330, 12.5)) for x in range(5000, 15001, 120)]
+LANE = WALKS["entrance_lane"]
+LANE = Polygon([(10000 + a * LANE["half_width"], b) for a, b in ((-1, 11800), (1, 11800), (1, LANE["to_z"]), (-1, LANE["to_z"]))])
+WALK = Polygon(loop).intersection(Polygon(SOUTH + [(15000, 5000), (5000, 5000)])).union(LANE).intersection(VALLEY.buffer(-62))
+
+
+def swept(shape, reach):
+    return unary_union([shape.buffer(6).union(t_) for t_ in [unary_union([translate(shape, 0, -d) for d in range(0, int(reach) + 1, 60)]).buffer(20)]])
+
+
+CLIFF = Polygon([(4000, 4000), (16000, 4000), (16000, 16000), (4000, 16000)]).difference(VALLEY)
+WALK = WALK.difference(unary_union([translate(CLIFF, 0, -d) for d in range(0, 661, 60)]))
+for x, z, r, h, s_, _ in ROCKS:
+    if not WALK.buffer(-150).contains(Point(x, z)) and (top := 2 * h * (1 - s_)) > 165:
+        WALK = WALK.difference(swept(Point(x, z).buffer(r), min(640, 4 * (top - 160))))
+for x, z, r, h in STACKS:
+    WALK = WALK.difference(swept(Point(x, z).buffer(r), 640))
+for x, z, h in PINES:
+    WALK = WALK.difference(swept(Point(x, z).buffer(0.24 * h), 640))
+WALK = WALK.buffer(-90).buffer(150).buffer(-60).union(LANE).buffer(0)
+WALK = Polygon(max(getattr(WALK, "geoms", [WALK]), key=lambda q: q.area).exterior).simplify(18)
 
 
 # ------------------------------------------------------------------ heights
@@ -142,7 +189,10 @@ def height(x, z):
     pen = min(flat, PEN["pond"].distance(p))
     free = smooth((pen - 130) / 220)
     h = free * (26 * fbm(x + 300, z, 620) + 7 * fbm(x, z, 190)) * (0.35 + 0.65 * smooth(onpath / 160))
-    h += smooth((330 - edge) / 330) * (55 + 55 * fbm(x, z, 500)) * smooth((pen - 60) / 200) * smooth((onpath - 20) / 200)
+    clear = smooth((pen - 60) / 200) * smooth((onpath - 20) / 170)
+    h += smooth((330 - edge) / 330) * (38 + 45 * fbm(x, z, 500)) * clear
+    out = WALK.distance(p)  # the low bank that marks the edge; the camera passes over it
+    h += (58 * smooth(out / 115) + 62 * smooth((out - 130) / 420)) * (1 + 0.35 * fbm(x, z, 240)) * clear
     if onpath <= 0 and flat > 200:
         h -= 5
     e = envelope(z)
@@ -161,10 +211,48 @@ def height(x, z):
 
 
 # ------------------------------------------------------------------ ground materials, painted one over the other
-SNOW = [(7050, 9350, 230), (7120, 11900, 260), (7700, 12420, 210), (9350, 7150, 190), (10900, 7080, 230), (12950, 9800, 220), (12720, 12050, 250),
-        (12450, 8750, 210), (12520, 7960, 170), (11860, 8260, 120), (11900, 8930, 110), (12800, 7500, 300),
-        (10620, 12450, 120)]
+SNOW = [(6990, 9330, 240), (7060, 11800, 250), (7820, 12420, 230), (9000, 6900, 220), (11300, 7060, 240), (13030, 9650, 230), (12700, 12330, 250),
+        (12450, 8750, 210), (12520, 7960, 170), (11860, 8260, 120), (11880, 9010, 120), (12850, 7500, 300), (10780, 12380, 170), (9200, 12560, 150)]
 LAYERS = ["grass", "grass_dirt", "path", "mud", "sand", "straw", "rock", "snow"]
+
+
+def blob(x, z, r, k):
+    a = [math.tau * i / 20 for i in range(20)]
+    return Polygon([(x + math.cos(t) * r * (1 + 0.42 * noise(math.cos(t) * 1.5 + 9 * k, math.sin(t) * 1.5 + 4)),
+                     z + 0.8 * math.sin(t) * r * (1 + 0.42 * noise(math.cos(t) * 1.5 + 9 * k, math.sin(t) * 1.5 + 4))) for t in a])
+
+
+# Edges that are painted, not blended: shape, units inside and outside its outline taken by the strip, units per repeat along it.
+# The strip's picture carries the ragged limit, so it holds whatever alpha the stage discards.
+EDGES = {
+    "path": (PATH.buffer(40).buffer(-40), 50, 75, 290),
+    "sand": (unary_union([PEN["pond"].buffer(20), BROOK.buffer(85)]).buffer(60).buffer(-60).difference(PATH.buffer(-60)), 50, 80, 290),
+    "snow": (unary_union([blob(x, z, r, k) for k, (x, z, r) in enumerate(SNOW)]).difference(unary_union([PATH.buffer(85), PEN["pond"].buffer(-20)])).buffer(-50).buffer(70), 60, 80, 300)}
+LINES = {}
+
+
+def rings(poly):
+    for g in getattr(poly, "geoms", [poly]):
+        if g.area > 0:
+            yield g.exterior
+            yield from g.interiors
+
+
+for k, (poly, *_) in EDGES.items():
+    LINES[k] = [(r, max(1, round(r.length / EDGES[k][3]))) for r in rings(poly)]
+EDGES_IN = {k: prep(v[0]) for k, v in EDGES.items()}
+
+
+def across(layer, x, z):
+    """(how far into the strip, 0 outside to 1 inside; repeats along the outline)"""
+    poly, inside, outside, _ = EDGES[layer]
+    p = Point(x, z)
+    line, count = min(LINES[layer], key=lambda q: q[0].distance(p))
+    d = line.distance(p) * (-1 if EDGES_IN[layer].contains(p) else 1)
+    v = clamp((outside - d) / (inside + outside))
+    return 0.0 if v < 0.07 else 1.0 if v > 0.93 else v, line.project(p) / line.length * count, count
+
+
 P_IN = prep(PATH)
 
 
@@ -174,16 +262,14 @@ def weights(x, z):
     w = dict.fromkeys(LAYERS, 0.0)
     w["grass"] = 1.0
     dpath = PATH.distance(p) if not P_IN.contains(p) else -PATH.exterior.distance(p)
-    w["path"] = clamp(0.5 - (dpath + 26 * nz) / 75)
     dirt = 0.0
-    dirt = max(dirt, clamp(2.2 * fbm(x + 900, z + 77, 480) - 1.3))
+    dirt = max(dirt, clamp(2.6 * fbm(x + 900, z + 77, 620) - 1.1))
     for k in ("round", "long"):
         g = L["enclosures"][0 if k == "round" else 4]["gate"]
         dirt = max(dirt, clamp(1.5 - math.dist((x, z), (g[0], g[2])) / 190))
     q = PEN["long"]
     if q.contains(p):  # worn running track
         t = abs(q.exterior.distance(p) - 150)
-        w["path"] = max(w["path"], clamp(1.25 - t / 70 + 0.5 * nz))
         dirt = clamp(1.6 - t / 110 + 0.6 * nz)
     if PEN["round"].contains(p):
         dirt = max(dirt, clamp(1.7 - math.dist((x, z), (8050, 10950)) / 170 + nz))
@@ -193,7 +279,8 @@ def weights(x, z):
         d = PEN[name].exterior.distance(p) * (1 if PEN[name].contains(p) else -1)
         return clamp(0.5 + (d - off + 30 * nz) / soft)
     w["mud"] = inside("hex", 90, 10)
-    w["sand"] = max(inside("pond", 100, 10), 0.8 * clamp(1.4 - BROOK.distance(p) / 85))
+    for k in EDGES:
+        w[k] = across(k, x, z)[0]
     w["straw"] = inside("aviary", 70, 5)
     e = envelope(z)
     if e > 0.05 and x > 11500:
@@ -203,12 +290,12 @@ def weights(x, z):
                 out = max(a - x, x - a - wd, 0)
                 rock = max(rock, clamp(1.15 - out / 75))
         if x > 11700:
-            rock = max(rock, clamp(0.55 + 1.3 * fbm(x + 40, z, 260)))
+            rock = max(rock, clamp(0.45 + 1.5 * fbm(x + 40, z, 420)))
         w["rock"] = rock * smooth(e * 2.2)
-    s = max(clamp(0.5 + (r * (1 + 0.45 * fbm(x, z, 130)) - math.dist((x, z), (cx, cz))) / 90) for cx, cz, r in SNOW)
     e = EDGE.distance(p)
     w["rock"] = max(w["rock"], clamp(1.0 - e / 115 + 0.9 * nz) * (1 - w["sand"]) * clamp(dpath / 150))
-    w["snow"] = s * (1 - clamp(w["path"] * 1.5)) * (1 if pond_depth(x, z) < 30 else 0)
+    out = WALK.distance(p)
+    w["grass_dirt"] = max(w["grass_dirt"], clamp(1.3 - abs(out - 60) / 75 + 0.7 * nz) * clamp(dpath / 120))  # the bank's worn face
     return w
 
 
@@ -283,10 +370,12 @@ def along(line, step, gap, wob=0):
         add(q.x + wob * RNG.uniform(-1, 1), q.y + wob * RNG.uniform(-1, 1), gap)
 
 
-def rings(poly):
-    for g in getattr(poly, "geoms", [poly]):
-        yield g.exterior
-        yield from g.interiors
+def outline(ring_, step, gap):
+    """Points along a closed line, tied together so that no triangle crosses it."""
+    global hard
+    m = max(5, round(ring_.length / step))
+    mine = [add(*ring_.interpolate(k / m, normalized=True).coords[0], gap) for k in range(m)]
+    hard += [(i, j) for i, j in zip(mine, mine[1:] + mine[:1]) if i is not None and j is not None]
 
 
 for f in (step1, step2):  # foot and lip of the two stone steps
@@ -301,27 +390,26 @@ for d, gap in ((0, 60), (52, 45), (-52, 45), (150, 70), (-150, 70)):
 for d, step in ((-35, 310), (-130, 290), (-265, 400)):
     for r in rings(PEN["pond"].buffer(d)):
         along(r, step, 85, 8)
-for r in rings(PATH.buffer(-28)):
-    along(r, 330, 120, 14)
-for r in rings(PATH.buffer(62)):
-    along(r, 350, 130, 22)
+for k, step in (("path", 270), ("sand", 270), ("snow", 230)):
+    poly, inside, outside, _ = EDGES[k]
+    for d in (outside, -inside):
+        for r in rings(poly.buffer(d)):
+            outline(r, step, 48)
+for d, step in ((0, 300), (118, 330)):  # foot and top of the bank
+    for r in rings(WALK.buffer(d)):
+        along(r, step, 110)
 for k in ("hex", "aviary"):
     for d in (-60, 45):
         for r in rings(PEN[k].buffer(d)):
             along(r, 340 if k == "hex" else 250, 110, 8)
 for r in rings(PEN["long"].buffer(-150)):
     along(r, 250, 110, 12)
-along(LineString([(9380, 7750), (10620, 7750)]), 250, 110, 12)
-for cx, cz, r in SNOW:
-    for d, m in ((0.5, 4), (1.15, 6)):
-        for k in range(m):
-            a = math.tau * (k + 0.5 * RNG.random()) / m
-            add(cx + r * d * math.cos(a), cz + r * d * math.sin(a), 165)
+along(LineString([(9400, 7620), (10500, 7620)]), 250, 110, 12)
 for _ in range(14000):
-    x, z = RNG.uniform(6500, 13500), RNG.uniform(6700, 14300)
-    add(x, z, 335)
+    x, z = RNG.uniform(6200, 13800), RNG.uniform(6400, 14300)
+    add(x, z, 430)
 
-LONGEST = 470  # the console drops a whole triangle when a corner beside the camera leaves its 4096-pixel window: no long edge
+LONGEST = 620  # the console drops a whole triangle when a corner beside the camera leaves its 4096-pixel window: no long edge
 for _ in range(12):
     vv, _, faces, *_ = delaunay_2d_cdt([Vector(p) for p in pts], hard, [], 1, 1e-3)
     edges = {tuple(sorted((f[i], f[i - 1]))) for f in faces for i in range(3)}
@@ -335,7 +423,7 @@ for _ in range(12):
         break
 vv = [(v.x, v.y) for v in vv]
 H = [height(*v) for v in vv]
-W = [{k: w if k == "grass" else clamp((w - 0.16) / 0.68) for k, w in weights(*v).items()} for v in vv]
+W = [{k: w if k == "grass" or k in EDGES else clamp((w - 0.16) / 0.68) for k, w in weights(*v).items()} for v in vv]
 G = np.array([(x, h, z) for (x, z), h in zip(vv, H)])
 GN = []
 for (x, z) in vv:
@@ -388,8 +476,23 @@ for f in GROUND:
     base = max(k for k, l in enumerate(LAYERS) if min(w[l] for w in ws) > 0.985)
     for k in range(base, len(LAYERS)):
         l = LAYERS[k]
+        if l in EDGES:
+            if max(w[l] for w in ws) == 0:
+                continue
+            tt = [tint_of(l, q[0], q[2]) + (1.0,) for q in p]
+            if min(w[l] for w in ws) < 1:
+                al = [across(l, q[0], q[2]) for q in p]
+                us = [a[1] - al[0][1] for a in al]
+                us = [u - round(u / a[2]) * a[2] for u, a in zip(us, al)]  # across the place where the outline closes
+                if max(us) - min(us) > 1.7:  # a narrow corner: follow the ground instead
+                    us = [(q[0] + q[2]) / EDGES[l][3] for q in p]
+                u0 = al[0][1] % 1
+                tri("water_a_fade", l + "_edge_t", p, [(u0 + u, lerp(0.03, 0.97, a[0])) for u, a in zip(us, al)], nrm, tt)
+            else:
+                tri("static_ground" if k == base else "water_a_fade", l, p, planar(l, p, steep), nrm, tt)
+            continue
         al = [1.0 if k == base else w[l] for w in ws]
-        if max(al) < 0.02:
+        if max(al) < (0.3 if l == "grass_dirt" else 0.2):
             continue
         tt = [tint_of(l, q[0], q[2]) + (float(a),) for q, a in zip(p, al)]
         if steep and k == base and PEN["terraces"].buffer(70).contains(Point(*np.mean(p, axis=0)[0::2])):
@@ -399,7 +502,7 @@ for f in GROUND:
 
 # ------------------------------------------------------------------ cliffs
 N = len(FOOT)
-HEIGHTS = [(0, 1350), (45, 1500), (80, 1050), (100, 1050), (135, 1500), (180, 1650), (215, 1150), (250, 620), (285, 540), (320, 900), (360, 1350)]
+HEIGHTS = [(0, 1350), (45, 1300), (80, 900), (100, 900), (135, 1300), (180, 1600), (215, 1150), (250, 640), (285, 560), (320, 900), (360, 1350)]
 
 
 def cliff_height(x, z):
@@ -412,7 +515,7 @@ def cliff_height(x, z):
 rows, arc = [], 0.0
 total = sum(math.dist(FOOT[i], FOOT[(i + 1) % N]) for i in range(N))
 scale_u = round(total / TILE["cliff"]) / total
-U = []
+U, SNOWY = [], []  # snow: how far it hangs under the ledge and under the crest, 0 = none
 ledge = 0.5
 for i, (x, z) in enumerate(FOOT):
     a, b = FOOT[i - 1], FOOT[(i + 1) % N]
@@ -421,32 +524,53 @@ for i, (x, z) in enumerate(FOOT):
     o = np.array((t[1], -t[0]))
     if VALLEY.contains(Point(x + o[0] * 30, z + o[1] * 30)):
         o = -o
-    g = ground_at(x - o[0] * 2, z - o[1] * 2) if False else height(x, z)
-    top = cliff_height(x, z) * (1 + 0.15 * RNG.uniform(-1, 1) + 0.34 * fbm(x, z, 900))
-    if CORRIDOR.distance(Point(x, z)) < 420:
-        top = max(top, 800)
-    crag = RNG.uniform(70, 175) if i % 3 == 1 else RNG.uniform(-10, 70)  # buttresses and recesses, never into the valley
-    ledge = clamp(0.35 * ledge + 0.65 * RNG.uniform(-0.7, 1.5)) * 1.35
+    g = height(x, z)
+    top = cliff_height(x, z) * (1 + 0.16 * RNG.uniform(-1, 1) + 0.34 * fbm(x, z, 900))
+    if z > 12600:
+        top = max(700, min(top, 1000))
+    crag = RNG.uniform(80, 210) if i % 3 == 1 else RNG.uniform(-10, 60)  # buttresses and recesses, never into the valley
+    ledge = clamp(0.3 * ledge + 0.7 * RNG.uniform(-0.8, 1.5)) * 1.35
     if i in (FALLCOL, (FALLCOL + 1) % N):
         crag, ledge = -10, 0.3
-    q = top * clamp(0.42 + 0.30 * fbm(x, z, 1000) + RNG.uniform(-0.025, 0.025))
-    prof = [(0, g), (25 + crag * 0.5, g + 0.55 * q), (48 + crag, g + q), (65 + crag + 150 * ledge, g + q + 24 + 75 * ledge), (110 + crag + 150 * ledge, lerp(q, top, 0.55)),
-            (190 + 150 * ledge + RNG.uniform(-30, 30), top), (560 + 150 * ledge, top + RNG.uniform(40, 170))]
+    q = top * clamp(0.44 + 0.34 * fbm(x, z, 800) + RNG.uniform(-0.05, 0.05))
+    w_ = 24 + 150 * ledge
+    low = 0.0 if ledge < 0.25 or fbm(x, z, 380) + 0.12 * (z < 9500) < -0.05 else min(0.4 * q, RNG.uniform(70, 150))
+    high = min(0.34 * (top - q), RNG.uniform(90, 240))
+    SNOWY.append((low, high))
+    lip = g + q + 18 + 0.35 * w_
+    prof = [(0, g), (22 + crag * 0.45, g + 0.48 * q), (44 + crag * 0.9, g + q - max(low, 30)), (52 + crag, g + q), (62 + crag + w_, lip), (96 + 0.8 * crag + w_, lerp(lip, top, 0.45)),
+            (130 + 0.6 * crag + w_, max(lip + 20, top - high)), (176 + 0.5 * crag + w_ + RNG.uniform(-30, 30), top), (560 + 150 * ledge, top + RNG.uniform(50, 180))]
     rows.append([(x + o[0] * d, y, z + o[1] * d) for d, y in prof])
     U.append(arc * scale_u)
     arc += math.dist((x, z), b)
 U.append(arc * scale_u)
 rows.append(rows[0])
+SNOWY.append(SNOWY[0])
 CL = np.array(rows)
+LAST = CL.shape[1] - 2  # the slope behind the crest
+# The rock does not repeat in one line: every few columns, between two creases, the picture starts elsewhere, is mirrored, larger or smaller;
+# and the lower and the upper band each have their own run.  "rock" is the second arrangement, in big blocks.
+LOOK = []
+for band in range(2):
+    look, left = [], 0
+    for i in range(N):
+        if left <= 0 or i == FALLCOL:
+            left = int(RNG.integers(2, 5))
+            now = (float(RNG.random()), float(RNG.random()), float(RNG.uniform(0.82, 1.3)), 1 if RNG.random() < 0.5 else -1,
+                   "rock" if RNG.random() < 0.34 and (not look or look[-1][4] == "cliff") else "cliff", float(RNG.uniform(0.84, 1.05)), float(RNG.uniform(-1, 1)))
+        look.append(now)
+        left -= 1
+    LOOK.append(look)
+
+
+def rock_uv(i, k, band):
+    du, dv, size, way, mat, *_ = LOOK[band][i]
+    t_ = size * (TILE["cliff"] if mat == "cliff" else 520)
+    return (du + way * (U[k[0]] / scale_u) / t_, dv + CL[k][1] / t_)
+
+
 CNRM = np.zeros_like(CL)
-CF = []
-for i in range(N):
-    for r in range(CL.shape[1] - 1):
-        # foot walks clockwise or not: orientation is settled by looking from the valley
-        c = [(i, r), (i + 1, r), (i + 1, r + 1), (i, r + 1)]
-        fn = face_normal([CL[k] for k in c[:3]])
-        inward = np.array((10000 - CL[i, r][0], 300, 10000 - CL[i, r][2]))
-        CF.append((i, r, c))
+CF = [(i, r, [(i, r), (i + 1, r), (i + 1, r + 1), (i, r + 1)]) for i in range(N) for r in range(CL.shape[1] - 1)]
 flip = sum(1 if face_normal([CL[k] for k in c[:3]]) @ np.array((10000 - CL[i, r][0], 0, 10000 - CL[i, r][2])) < 0 else -1 for i, r, c in CF if r == 1) > 0
 for i, r, c in CF:
     c = c[::-1] if flip else c
@@ -457,47 +581,61 @@ for i, r, c in CF:
 CNRM[0] += CNRM[N]
 CNRM[N] = CNRM[0]
 CNRM /= np.linalg.norm(CNRM, axis=2, keepdims=True) + 1e-9
+WHITE = np.array((0.88, 0.94, 1.0))
 for i, r, c in CF:
-    if r == 5 and CL[i, 5][1] > CL[i, 6][1] + 30:
+    if r == LAST and CL[i, r][1] > CL[i, r + 1][1] + 30:
         continue
     c = c[::-1] if flip else c
     p = [tuple(CL[k]) for k in c]
-    span = CL[i, r + 1][1] - CL[i, r][1]
-    snowy = fbm(CL[i, 3][0], CL[i, 3][2], 380) + 0.12 * (CL[i, 3][2] < 9500) > 0.05
-    if r == 2:
-        wide = np.linalg.norm(CL[i, 3] - CL[i, 2]) + np.linalg.norm(CL[i + 1, 3] - CL[i + 1, 2])
-        level = face_normal(p[:3])[1] > 0.6 and face_normal([p[0], p[2], p[3]])[1] > 0.6
-        snowy = snowy and level
-        mat = "cliff" if wide < 150 or snowy or not level else "grass_dirt"
-        uv = [(q[0] / 420, -q[2] / 420) for q in p] if mat != "cliff" else [(U[k[0]], (CL[k][1] + (30 if k[1] == 3 else 0)) / TILE["cliff"]) for k in c]
-    elif r == 5:
-        mat, uv = "snow", [(q[0] / 600, -q[2] / 600) for q in p]
-    elif r == 4:
+    band = 0 if r < 3 else 1
+    mat = LOOK[band][i][4]
+    uv = [rock_uv(i, k, band) for k in c]
+    white = lambda k: False
+    lows = SNOWY[i][0] > 0, SNOWY[i + 1][0] > 0
+    wide = [np.linalg.norm(CL[q, 4] - CL[q, 3]) for q in (i, i + 1)]
+    if r == 2 and any(lows):  # the snow of the ledge hangs over its lip; the painted limit fades out toward a bare column
         mat = "cliff_snow"
-        uv = [(U[k[0]], 0.02 if k[1] == 4 else 0.97) for k in c]
-    else:
-        mat, uv = "cliff", [(U[k[0]], CL[k][1] / TILE["cliff"]) for k in c]
+        uv = [(U[k[0]] * 1.1, 0.04 if k[1] == 2 else 0.97 if SNOWY[k[0]][0] else 0.12) for k in c]
+        white = lambda k: k[1] == 3 and SNOWY[k[0]][0] > 0
+    elif r == 3:
+        if all(lows):
+            mat, uv = "snow", [(q[0] / 420, -q[2] / 420) for q in p]
+            white = lambda k: True
+        elif any(lows):
+            mat = "cliff_snow"
+            uv = [(U[k[0]] * 1.1, (0.97 if k[1] == 3 else 0.8) if SNOWY[k[0]][0] else 0.12) for k in c]
+            white = lambda k: SNOWY[k[0]][0] > 0
+        elif min(wide) > 75:
+            mat, uv = "grass_dirt", [(q[0] / 420, -q[2] / 420) for q in p]
+        else:
+            uv = [(rock_uv(i, k, band)[0], rock_uv(i, k, band)[1] + (0.12 if k[1] == 4 else 0)) for k in c]
+    elif r == LAST - 1:
+        mat, uv = "cliff_snow", [(U[k[0]], 0.03 if k[1] == r else 0.97) for k in c]
+        white = lambda k: k[1] == LAST
+    elif r == LAST:
+        mat, uv = "snow", [(q[0] / 600, -q[2] / 600) for q in p]
+        white = lambda k: True
+    look = LOOK[band][i]
     t = []
     for k in c:
         q = CL[k]
-        v = 0.88 + 0.30 * fbm(q[0] + 0.3 * q[1], q[2] - 0.3 * q[1], 420)
-        w_ = clamp(0.5 + 1.2 * fbm(q[0] - 700, q[2] + q[1], 1100))
-        col = np.array((lerp(0.90, 1.0, w_), 0.98, lerp(1.0, 0.88, w_))) * v
+        v = 0.90 + 0.34 * fbm(q[0] + 0.3 * q[1], q[2] - 0.3 * q[1], 420) + 0.10 * math.sin(q[1] / 95 + 2.5 * fbm(q[0], q[2], 900))
+        w_ = clamp(0.5 + 1.5 * fbm(q[0] - 700, q[2] + q[1], 900) + 0.25 * look[6])
+        col = np.array((lerp(0.86, 1.0, w_), 0.96, lerp(1.0, 0.82, w_))) * v * look[5]
         if k[1] == 0:
-            col = col * np.array((0.80, 0.84, 0.72))  # damp, mossy foot
-        if mat == "snow" or (mat == "cliff_snow" and k[1] == 5):
-            col = np.array((0.88, 0.94, 1.0))
+            col = col * np.array((0.74, 0.80, 0.64))  # damp, mossy foot
+        elif k[1] in (1, 5) and fbm(q[0] * 3, q[2] * 3, 500) > 0.22:
+            col = col * np.array((0.66, 0.68, 0.66))  # a wet streak
+        elif k[1] == 4 and not SNOWY[k[0]][0]:
+            col = col * np.array((0.86, 0.94, 0.72))  # moss at the back of the ledge
+        if white(k):
+            col = WHITE
         t.append(tuple(np.clip(col, 0, 1)) + (1.0,))
     nr = [tuple(0.55 * CNRM[k] + 0.45 * face_normal(p[:3])) for k in c]
     quad("static_cliffs", mat, p, uv, nr, t)
-    if r == 2 and snowy and wide >= 130:  # snow lying on the ledge, thinning out where the ledge narrows
-        al = [clamp((np.linalg.norm(CL[k[0], 3] - CL[k[0], 2]) - 45) / 90) * (1.0 if k[1] == 3 else 0.55) for k in c]
-        quad("water_a_fade", "snow", p, [(q[0] / 420, -q[2] / 420) for q in p], nr, [(0.88, 0.94, 1.0, float(a)) for a in al])
-    if i == FALLCOL and r < 3:  # the brook falls along this column, on the very same triangles
+    if i == FALLCOL and r < 4:  # the brook falls along this column, on the very same triangles
         ys = [CL[k][1] / 260 for k in c]
-        a = [(0.92, 0.97, 1, 0.95 if k[1] else 1.0) for k in c]
-        if r < 3:
-            quad("water_b_brook", "water_t", p, [(0.0 if k[0] == i else 0.55, y) for k, y in zip(c, ys)], [(0, 1, 0)] * 4, a, "water")
+        quad("water_b_brook", "water_t", p, [(0.0 if k[0] == i else 0.55, y) for k, y in zip(c, ys)], [(0, 1, 0)] * 4, [(0.92, 0.97, 1, 0.95 if k[1] else 1.0) for k in c], "water")
 
 
 # ------------------------------------------------------------------ rocks
@@ -526,30 +664,40 @@ def boulder(x, z, r, hgt, seed, sink=0.25, snow=False, part="static_rocks", squa
         tris.append(p)
     b.free()
     bpy.data.meshes.remove(bm)
+    crown = max(1, max(q[1] for p in tris for q in p) - base) if tris else 1
     for p in tris:
         fn = face_normal(p)
         nr = [tuple(0.6 * fn + 0.4 * (q - (x, base, z)) / np.linalg.norm(q - (x, base, z))) for q in p]
-        top = snow and fn[1] > 0.56
-        mat = "snow" if top else rock
+        lay = [clamp((q[1] - base) / crown * 1.15 + 0.10 * math.sin(3 * math.atan2(q[2] - z, q[0] - x) + seed)) for q in p]  # the snow's painted limit goes round the crown
+        top = snow and max(lay) > 0.42 and np.mean(lay) > 0.34
+        mat = "cliff_snow" if top else rock
         ax = np.argmax(abs(fn))
-        t = TILE[mat]
+        t = TILE[mat] if not top else 260
         uv = [((q[2] if ax == 0 else q[0]) / t, (q[1] if ax != 1 else -q[2]) / t) for q in p]
-        tt = [(0.80, 0.87, 0.96, 1) if top else tuple((0.93 if q[1] > base else 0.74) * np.array((1, 0.98, 0.94))) + (1.0,) for q in p]
+        if top:
+            uv = [(u_, lerp(0.05, 0.97, clamp((l_ - 0.3) / 0.45))) for (u_, _), l_ in zip(uv, lay)]
+        tt = [tuple((0.93 if q[1] > base else 0.74) * (np.array((1, 0.98, 0.94)) if not top or l_ < 0.6 else np.array((0.90, 0.95, 1.0)))) + (1.0,) for q, l_ in zip(p, lay)]
         tri(part, mat, p, uv, nr, tt)
     SOLID.append((x, z, r * 0.92, hgt * 2 * (1 - sink)))
 
 
 SOLID = []
-ROCKS = [  # x, z, radius, half height, sink, snow
-    (9410, 12730, 190, 230, .3, 1), (10610, 12790, 210, 270, .3, 1), (9370, 12380, 105, 80, .3, 0), (10700, 12420, 120, 90, .3, 0), (10820, 12270, 60, 42, .3, 0),
-    (7080, 10150, 190, 180, .3, 1), (7330, 9960, 90, 62, .3, 0), (12960, 10080, 200, 210, .3, 1), (12700, 9880, 95, 66, .3, 0), (7150, 8330, 85, 60, .35, 0), (7210, 7900, 75, 55, .35, 1),
-    (8900, 7230, 150, 130, .3, 1), (11150, 7170, 170, 150, .3, 1), (11330, 9480, 105, 75, .35, 0), (11600, 7720, 90, 70, .3, 0),
-    (8950, 11960, 120, 90, .3, 1), (11050, 11900, 85, 60, .3, 0), (12650, 7700, 110, 90, .3, 1)]
 for k, (x, z, r, h, s, sn) in enumerate(ROCKS):
     boulder(x, z, r, h, 400 + k, s, bool(sn), squash=0.8 + 0.05 * (k % 6), count=17 if r > 140 else 12)
-for k, (x, z, r, h) in enumerate([(6900, 9150, 260, 420), (6880, 11050, 290, 520), (13100, 10950, 280, 470), (13080, 9050, 230, 380), (8150, 12700, 260, 430), (11900, 12600, 290, 520), (10250, 6960, 240, 300), (7560, 7230, 250, 330)]):
-    q = EDGE.interpolate(EDGE.project(Point(x, z)))  # stacks and spurs leaning on the cliffs
-    boulder(q.x, q.y, r, h, 700 + k, 0.2, False, squash=0.9, count=14, rock="cliff")
+for k, (x, z, r, h) in enumerate(STACKS):
+    boulder(x, z, r, h, 700 + k, 0.2, False, squash=0.9, count=14, rock="cliff")
+g = np.random.default_rng(61)
+line = WALK.exterior
+k = 0
+while (k := k + g.uniform(260, 620)) < line.length:  # loose stones along the bank
+    q = line.interpolate(k)
+    d = np.array((q.x - 10000, 0.6 * (q.y - 10000)))
+    d = d / np.linalg.norm(d) * g.uniform(45, 120)
+    x, z = q.x + d[0], q.y + d[1]
+    if WALK.distance(Point(x, z)) < 25 or PATH.distance(Point(x, z)) < 60 or EDGE.distance(Point(x, z)) < 110 or BROOK.distance(Point(x, z)) < 130 or any(math.dist((x, z), q_[:2]) < q_[2] + 60 for q_ in ROCKS):
+        continue
+    rr = g.uniform(32, 72)
+    boulder(x, z, rr, rr * g.uniform(0.5, 0.75), int(k), 0.3, bool(g.random() < 0.3), squash=g.uniform(0.7, 1.1), count=8)
 
 
 # ------------------------------------------------------------------ trees
@@ -587,10 +735,8 @@ def pine(x, z, h, seed, tiers=5, arms=5):
     SOLID.append((x, z, max(40, r0 * 1.5), 320))
 
 
-PINES = [(7020, 9700, 820), (6900, 9400, 620), (7060, 11750, 900), (7300, 12200, 680), (8250, 12560, 860), (8640, 12640, 600), (9080, 12640, 760), (11200, 12660, 880), (11640, 12600, 640), (12350, 12420, 820),
-         (12940, 11900, 700), (13020, 9520, 760), (11330, 7080, 820), (12980, 8000, 640)]
 for k, (x, z, h) in enumerate(PINES):
-    if EDGE.distance(Point(x, z)) < 60 or not VALLEY.contains(Point(x, z)):
+    if EDGE.distance(Point(x, z)) < 40 or not VALLEY.contains(Point(x, z)):
         q = EDGE.interpolate(EDGE.project(Point(x, z)))
         d = np.array((10000 - q.x, 10000 - q.y))
         d = d / np.linalg.norm(d)
@@ -611,14 +757,14 @@ def cross(part, mat, x, y, z, w, h, turn, tint, cards=2, mode="leaf"):
 
 for i in range(N):  # small pines on the ledges and on the crest
     g = np.random.default_rng(3000 + i)
-    for r, chance in ((2, 0.2), (5, 0.42)):
+    for r, chance in ((3, 0.24), (7, 0.42)):
         if g.random() < chance * (1 + 1.6 * fbm(CL[i, 2][0], CL[i, 2][2], 700)) and i not in (FALLCOL, FALLCOL - 1):
             s = g.uniform(0.3, 0.7)
-            a = lerp(lerp(CL[i, r], CL[i + 1, r], s), lerp(CL[i, r + 1], CL[i + 1, r + 1], s), 0.55 if r == 2 else 0.25)
+            a = lerp(lerp(CL[i, r], CL[i + 1, r], s), lerp(CL[i, r + 1], CL[i + 1, r + 1], s), 0.55 if r == 3 else 0.25)
             wide = np.linalg.norm(CL[i, r + 1] - CL[i, r])
             if wide < 90:
                 continue
-            h = g.uniform(260, 420) if r == 2 else g.uniform(380, 640)
+            h = g.uniform(260, 420) if r == 3 else g.uniform(380, 640)
             cross("static_trees", CARD, a[0], a[1] - 25, a[2], h * 0.55, h, g.uniform(0, 3), (0.9, 0.95, 0.95, 1.0))
 
 
@@ -640,15 +786,15 @@ def stump(x, z, r, h, seed):
     SOLID.append((x, z, r * 1.1, h))
 
 
-for k, (x, z, r, h) in enumerate([(9030, 11560, 58, 62), (11060, 9560, 50, 48), (8540, 9450, 44, 40), (10560, 12080, 52, 70)]):
+for k, (x, z, r, h) in enumerate([(9030, 11560, 58, 62), (11060, 9560, 50, 48), (9230, 9420, 44, 40), (10560, 12080, 52, 70)]):
     stump(x, z, r, h, 50 + k)
 
 BLOCK = [Point(x, z).buffer(r + 30) for x, z, r, _ in SOLID]
 NOPLANT = unary_union([PATH.buffer(10), PEN["hex"].buffer(-20), PEN["pond"].buffer(-25), PEN["aviary"], PEN["long"].buffer(-30), BROOK.buffer(70), Point(9560, 10300).buffer(230), PLAZA.buffer(330)] + BLOCK)
-KEEP = prep(VALLEY.buffer(-45).difference(NOPLANT))
+KEEP = prep(VALLEY.buffer(-45).intersection(box(0, 0, 20000, 12560)).difference(NOPLANT))
 plants = 0
 spots = []
-for src, step, off in ((PATH, 300, 55), (PEN["round"], 420, 35), (PEN["hex"], 380, 45), (PEN["pond"], 330, 40), (PEN["terraces"], 420, 45), (PEN["long"], 420, 40), (PEN["aviary"], 420, 40), (VALLEY, 480, -110)):
+for src, step, off in ((PATH, 300, 55), (PEN["round"], 420, 35), (PEN["hex"], 380, 45), (PEN["pond"], 330, 40), (PEN["terraces"], 420, 45), (PEN["long"], 420, 40), (PEN["aviary"], 420, 40), (WALK, 300, 45)):
     for r in rings(src.buffer(off)):
         m = round(r.length / step)
         for k in range(m):
@@ -661,7 +807,7 @@ for x, z in spots:
     if not KEEP.contains(Point(x, z)) or any(math.dist(u, (x, z)) < 150 for u in used):
         continue
     w = weights(x, z)
-    if w["snow"] > 0.3 or w["rock"] > 0.55 or w["path"] > 0.3:
+    if w["snow"] > 0.2 or w["sand"] > 0.9 or w["rock"] > 0.55 or w["path"] > 0.3:
         continue
     used.append((x, z))
     y = ground_at(x, z) - 5
@@ -771,27 +917,26 @@ for part in PARTS.values():
                 ALLF.append((len(ALLV), len(ALLV) + 1, len(ALLV) + 2))
                 ALLV += [Vector(q) for q in t[1]]
 ALL = BVHTree.FromPolygons(ALLV, ALLF)
-EYES = []
+EYES = []  # the town camera: 315 up, 620 south of a hunter, never turns, sees 45 degrees either side of -z
 g = np.random.default_rng(11)
-for x in range(6900, 13400, 420):
-    for z in range(6900, 13500, 420):
-        x1, z1 = x + g.uniform(-150, 150), z + g.uniform(-150, 150)
-        if VALLEY.buffer(-60).contains(Point(x1, z1)) and z1 < 13250:
-            EYES.append(Vector((x1, ground_at(x1, z1) + (110 if len(EYES) % 3 == 0 else 420), z1)))
+for x in range(6800, 13400, 190):
+    for z in range(6700, 13200, 190):
+        x1, z1 = x + g.uniform(-80, 80), z + g.uniform(-80, 80)
+        if WALK.contains(Point(x1, z1)):
+            EYES.append((x1, ground_at(x1, z1) + 315, z1 + 620))
+EYES = np.array(EYES)
 
 
 def seen(t):
-    a, b, c = (Vector(q) for q in t[1])
-    nn = (b - a).cross(c - a)
-    two = t[0].endswith("_a")
-    spots_ = [(a * i + b * j + c * (1 - i - j)) for i, j in ((.34, .33), (.9, .05), (.05, .9), (.05, .05), (.48, .48), (.48, .04), (.04, .48))]
-    for s_ in spots_:
-        for e_ in EYES:
-            d = s_ - e_
-            if not two and d.dot(nn) >= 0:
-                continue
-            hit = ALL.ray_cast(e_, d.normalized(), d.length - 4)
-            if hit[0] is None:
+    """Is any of it in the camera's sight, from either side (the stage is drawn without culling)?"""
+    a, b, c = (np.array(q) for q in t[1])
+    for i, j in ((.34, .33), (.9, .05), (.05, .9), (.05, .05), (.48, .48), (.48, .04), (.04, .48), (.2, .6), (.6, .2), (.2, .2)):
+        s_ = a * i + b * j + c * (1 - i - j)
+        d = s_ - EYES
+        k_ = np.nonzero((d[:, 2] < -20) & (abs(d[:, 0]) < 1.1 * -d[:, 2] + 40) & (d[:, 1] < 0.36 * -d[:, 2] + 30))[0]
+        for e_ in k_[np.argsort((d[k_] ** 2).sum(1) % 977)][:160]:
+            way = Vector(d[e_])
+            if ALL.ray_cast(Vector(EYES[e_]), way.normalized(), way.length - 4)[0] is None:
                 return True
     return False
 
@@ -799,7 +944,7 @@ def seen(t):
 lost = 0
 memo = {}
 for part in PARTS.values():
-    if part.name.startswith(("static_", "water_a")) and part.name != "static_plants":
+    if part.name.startswith("static_") and part.name not in ("static_plants", "static_ground"):
         keep = []
         for t in part.tris:
             key = tuple(t[1])
@@ -810,6 +955,22 @@ for part in PARTS.values():
         lost += len(part.tris) - len(keep)
         part.tris = keep
 print("hidden faces removed", lost)
+# behind the camera's back: one plain sheet instead, should another camera ever turn that way
+left = {t[1][k] for t in PARTS["static_cliffs"].tris for k in range(3)}
+gone = [not any(tuple(map(float, CL[i, r])) in left for r in range(CL.shape[1])) for i in range(N)]
+i = 0
+while i < N:
+    if not gone[i]:
+        i += 1
+        continue
+    j = i
+    while j + 1 < N and gone[j + 1] and j - i < 3:
+        j += 1
+    j = max(j, i + 1) if i + 1 < N else i
+    for lo, hi, mat in ((0, 4, "cliff"), (4, 7, "cliff"), (7, 8, "snow")):
+        p = [tuple(CL[k, r]) for k, r in ((i, lo), (j, lo), (j, hi), (i, hi))]
+        quad("static_cliffs", mat, p, [(0, 0.1), (1.6, 0.1), (1.6, 1.1), (0, 1.1)], tint=[(0.9, 0.92, 0.95, 1.0)] * 4)
+    i = j if j > i else i + 1
 
 # ------------------------------------------------------------------ bake
 SUN = Vector((-0.50, 0.78, 0.48)).normalized()
@@ -918,7 +1079,7 @@ def emit(name, tris, colours=None):
     """tris: part triangles; equal corners are shared."""
     me = bpy.data.meshes.new(name)
     index, verts, fs, mi, uvs, cols, mats = {}, [], [], [], [], [], []
-    order = sorted({t[0] for t in tris}, key=lambda q: (LAYERS.index(q) if q in LAYERS else 99, q))
+    order = sorted({t[0] for t in tris}, key=lambda q: (LAYERS.index(q.removesuffix("_edge_t")) if q.removesuffix("_edge_t") in LAYERS else 99, q))
     for t, c in zip(tris, colours or [None] * len(tris)):
         f = []
         for q in t[1]:
@@ -973,12 +1134,11 @@ def wall(name, loop, lo, hi, inward):
     counts[name] = counts.get(name, 0) + emit(name, ts)
 
 
-inner = VALLEY.buffer(-62).intersection(Polygon([(5000, 5000), (15000, 5000), (15000, 13250), (5000, 13250)]))
-inner = max(getattr(inner, "geoms", [inner]), key=lambda q: q.area).simplify(22)
+inner = WALK
 wall("col_wall_valley", list(inner.exterior.coords)[:-1], -150, 1500, True)
 k = 0
 for x, z, r, h in SOLID:
-    if inner.exterior.distance(Point(x, z)) < 5 and not inner.contains(Point(x, z)):
+    if not inner.intersects(Point(x, z).buffer(r)):
         continue
     sides = 4 if r < 60 else 6
     g0 = ground_at(x, z)
