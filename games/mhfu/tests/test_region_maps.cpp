@@ -109,7 +109,7 @@ void check_release(const std::string &disc_id, const std::vector<std::string> &o
     std::set<std::string> damage_patches;
     std::set<std::uint32_t> damage_addresses;
     bool pad_updated = false, key_quest_title = false;
-    std::set<std::string> smithy_patches, camera_patches, aspect_patches, gathering_patches, hall_patches, box_patches, tree_patches, return_patches, ranch_patches;
+    std::set<std::string> smithy_patches, camera_patches, aspect_patches, gathering_patches, hall_patches, box_patches, tree_patches, return_patches, ranch_patches, animal_patches;
     for (const auto &p : mhf::psp::recomp::region_patches(map_path)) {
         if (p.patch.name.starts_with("mh_smithy_")) {
             MHF_CHECK(p.module == "lobby_task.ovl");
@@ -149,6 +149,10 @@ void check_release(const std::string &disc_id, const std::vector<std::string> &o
             MHF_CHECK(p.module == (town ? "lobby_task.ovl" : "executable") && p.patch.kind == mhf::psp::recomp::InstructionPatch::Kind::Call);
             if (town) MHF_CHECK(in_overlay("lobby_task.ovl", p.address));
             ranch_patches.insert(p.patch.name);
+        } else if (p.patch.name.starts_with("mh_animals_")) {
+            // --ranch: the animals in its pens, queued with the scene and drawn with it.
+            MHF_CHECK(p.module == "executable" && p.patch.kind == mhf::psp::recomp::InstructionPatch::Kind::Call);
+            animal_patches.insert(p.patch.name);
         } else if (p.patch.name.starts_with("mh_gathering_")) {
             MHF_CHECK(p.module == "executable" && p.patch.kind == mhf::psp::recomp::InstructionPatch::Kind::Call);
             gathering_patches.insert(p.patch.name);
@@ -164,6 +168,10 @@ void check_release(const std::string &disc_id, const std::vector<std::string> &o
     MHF_CHECK(entries.contains("mh_quest_return_timer_offset") && entries.at("mh_quest_return_timer_offset").has_value());
     MHF_CHECK(ranch_patches == std::set<std::string>({"mh_ranch_buttons", "mh_ranch_door", "mh_ranch_track", "mh_ranch_load", "mh_ranch_pack", "mh_ranch_index", "mh_ranch_return", "mh_ranch_guide"}));
     for (const char *name : {"mh_ranch_doors", "mh_ranch_stage", "mh_ranch_first_pack", "mh_ranch_music"}) MHF_CHECK(entries.contains(name) && entries.at(name).value_or(0) != 0);
+    MHF_CHECK(animal_patches == std::set<std::string>({"mh_animals_frame", "mh_animals_draw"}));
+    for (const char *name : {"mh_object_ctor", "mh_object_init", "mh_object_model", "mh_object_textures", "mh_object_skeleton", "mh_object_motion", "mh_object_blend",
+                             "mh_object_step", "mh_object_pose", "mh_draw_queue", "mh_lights_place", "mh_lights_set", "mh_world_matrix", "mh_draw_manager",
+                             "mh_light_manager", "mh_ge_cursor", "mh_monster_packs"}) MHF_CHECK(entries.contains(name) && entries.at(name).value_or(0) != 0);
     MHF_CHECK(gathering_patches == std::set<std::string>{"mh_gathering_prompt_update"});
     MHF_CHECK(box_patches.empty() ||
               box_patches == std::set<std::string>({"mh_box_buttons", "mh_box_draw", "mh_box_menu_buttons", "mh_box_guide_frame", "mh_box_guide_lines", "mh_box_menu_drawn"}));

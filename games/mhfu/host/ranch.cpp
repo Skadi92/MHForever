@@ -1,6 +1,7 @@
 #include "ranch.hpp"
 
 #include "mhfu_region_data.hpp" // generated from this release's regions/<disc>/symbols.toml [data]
+#include "ranch_animals.hpp"
 #include "ranch_logic.hpp"
 
 #include "mhf/psp/abi.hpp"
@@ -89,6 +90,7 @@ void on_load(Runtime &rt, Context &ctx) {
     if (!state.ranch || ctx.gpr[18] != 0) return;
     if (ctx.gpr[17] != region::mh_ranch_first_pack.value_or(0) + kHost || !going_there(rt)) {
         state.ranch = false; // another place
+        ranch_animals_leave();
         return;
     }
     ctx.set_gpr(6, std::max(ctx.gpr[6], static_cast<std::uint32_t>(state.pack.size())));
@@ -100,6 +102,7 @@ void on_pack(Runtime &rt, Context &ctx) {
     const std::uint32_t stages = ctx.gpr[4], pack = ctx.gpr[5];
     if (!state.ranch || pack == 0 || m.load16(stages + kStageId) != kHost || !going_there(rt)) return;
     m.copy_in(pack, state.pack);
+    ranch_animals_arrive(rt);
     // The overlay is read again each time the stage is entered, so what changes here lasts for this visit.
     const std::uint32_t stage = m.load32(stages);
     const std::uint32_t info = call(rt, ctx, m.load32(m.load32(stage) + kStageInfo), {stage});
@@ -177,6 +180,7 @@ void attach_ranch(Runtime &rt, const std::filesystem::path &given) {
         state.name = state.points + kPoints * ranch::kPointBytes + 2 * ranch::kDoorBytes;
         for (std::uint32_t i = 0; i < sizeof kName; ++i) m.store8(state.name + i, static_cast<std::uint8_t>(kName[i]));
 
+        attach_ranch_animals(rt, file.parent_path() / "ranch-pens.txt", state.pack);
         rt.register_hook("mh_ranch_buttons", &on_buttons);
         rt.register_hook("mh_ranch_door", &on_door);
         rt.register_hook("mh_ranch_track", &on_track);

@@ -7,6 +7,8 @@
 #include "hle.hpp"
 #include "kernel.hpp"
 
+#include "mhf/psp/game_files.hpp"
+
 #include "iso9660.hpp"
 #include "host/disc_reads.hpp"
 #include "modded_archive.hpp"
@@ -140,7 +142,7 @@ std::vector<std::uint8_t> file_bytes(const fs::path &path) {
     return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
 
-void open_modded_archive(IoState &s, const RuntimeOptions &options) {
+void open_modded_archive(IoState &s, const RuntimeOptions &options, bool tell = true) {
     const auto entry = s.disc->find(kArchivePath);
     if (!entry) return;
     const auto files = read_mod_list(options.mods).files;
@@ -158,6 +160,7 @@ void open_modded_archive(IoState &s, const RuntimeOptions &options) {
     } catch (const std::exception &e) {
         problems.emplace_back(e.what());
     }
+    if (!tell) return;
     for (const std::string &problem : problems) std::fprintf(stderr, "[mods] %s\n", problem.c_str());
     std::fprintf(stderr, "[mods] %zu files of the game replaced\n", s.archive ? s.archive->replaced() : std::size_t{0});
 }
@@ -955,3 +958,27 @@ void io_release(Runtime &rt) {
 }
 
 } // namespace mhf::psp::hle
+
+std::vector<std::vector<std::uint8_t>> mhf::psp::read_game_files(const RuntimeOptions &options, std::span<const std::uint32_t> numbers) {
+    std::vector<std::vector<std::uint8_t>> files(numbers.size());
+    try {
+        hle::IoState s;
+        s.disc = std::make_unique<IsoImage>(options.disc_image);
+        if (!options.mods.empty()) hle::open_modded_archive(s, options, false); // the game's own opening has told its problems
+        const auto entry = hle::find_on_disc(s, hle::kArchivePath);
+        if (!entry) return files;
+        const auto start = static_cast<std::uint64_t>(entry->lba) * IsoImage::kSectorSize;
+        const auto archive = mhf::mhfu::DataBin::open(
+            [&](std::uint64_t offset, std::size_t size) {
+                return s.archive ? s.archive->read(offset, size) : s.disc->read_bytes(start + offset, size);
+            },
+            entry->size, mhf::mhfu::find_substitution_table_candidates(hle::file_bytes(options.executable)));
+        if (!archive) return files;
+        for (std::size_t i = 0; i < numbers.size(); ++i) {
+            if (numbers[i] < archive->files().size()) files[i] = archive->read(numbers[i]);
+        }
+    } catch (const std::exception &) {
+        for (auto &file : files) file.clear();
+    }
+    return files;
+}

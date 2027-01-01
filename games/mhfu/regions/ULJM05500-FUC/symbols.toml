@@ -268,6 +268,26 @@ mh_ranch_stage = 0x09A4ADA0 # the stage manager*: the loaded stage, its id at +0
 mh_ranch_first_pack = 5756 # DATA.BIN: stage 0's pack, the others after it
 mh_ranch_music = 0x09CDF7B8 # game_sub: the music of each stage, 4 bytes (u16 track, u16 volume)
 
+# --ranch: the animals in its pens (host/ranch_animals.cpp), all of it in the executable. Found 2027-01-01 in EU, then
+# the same code in the other releases.
+mh_object_ctor = 0x08864438 # (obj): a drawn object (ObjBase), 0x500 bytes
+mh_object_init = 0x0886454C # (obj)
+mh_object_model = 0x08862508 # (obj, buffer of meshes x 8 + materials x 16, pmo, its mesh data)
+mh_object_textures = 0x088626C8 # (obj, buffer of textures x 32, tmh)
+mh_object_skeleton = 0x088DED54 # (obj + 0x80, joints x 0x250, skeleton, 0, f32 x y z = obj + 0x60..0x68)
+mh_object_motion = 0x08865744 # (obj, slot, 0, -1): the motion starts at once; its bank is the pointer at obj + 0x1AC
+mh_object_blend = 0x08865808 # (obj, slot, 0, -1, f32 frames): the motion starts, blended with the last one
+mh_object_step = 0x08865640 # (obj): one frame of its motion, whose travel moves obj + 0x200
+mh_object_pose = 0x088640F0 # (obj + 0x80, obj + 0x10, 0, 0, f32 1, 1, 1): its joints for the matrix at obj + 0x10
+mh_draw_queue = 0x0884C8BC # (draw manager, layer, obj, 0): drawn this frame
+mh_lights_place = 0x08860A70 # (light manager, obj): the lights where the object is
+mh_lights_set = 0x08860EB8 # (light manager, obj): and in the display list
+mh_world_matrix = 0x0884CCE8 # (?, matrix): the GE gets that matrix, seen from the camera, as the next draw's
+mh_draw_manager = 0x089C70CC # *
+mh_light_manager = 0x08A5DD28 # *
+mh_ge_cursor = 0x089C70D0 # where the next word of the display list goes
+mh_monster_packs = 6059 # DATA.BIN: emmodel/em00.pac, the others after it (emNN: skeleton, model, textures, motions)
+
 mh_loading_screen_on = 0x2920C # offset in FileSys of the u8 set while the "Now Loading" screen is drawn
 mh_task_overlay_code = 0x09A5A780 # in the code of whichever task overlay is loaded (the village, a quest, the Training School)
 
@@ -291,6 +311,9 @@ mh_ranch_pack    = "executable 0x088C9740 call"
 mh_ranch_index   = "executable 0x088C9B74 call"
 mh_ranch_return  = "executable 0x088362E0 call"
 mh_ranch_guide   = "executable 0x0883681C call"
+# Its animals: every object has moved and the scene is about to be drawn; an object of the scene is about to be drawn (s3).
+mh_animals_frame = "executable 0x0888FAB0 call"
+mh_animals_draw  = "executable 0x0884BF50 call"
 
 # Observe the flag check at entry (filter by the caller above) and HP immediately before the store.
 # Both call patches preserve the game instruction, even when the option is disabled.

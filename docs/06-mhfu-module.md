@@ -396,6 +396,23 @@ of the quest's.
 - **The save.** GameSys holds the stage the hunter is in. The game only saves at the bed or after a quest, and the way
   there passes through the village or the House, so the ranch's number is never what is saved.
 - The guide at the door shows a second line, drawn as the game draws the hall door's.
+- **The animals** (`host/ranch_animals*.cpp`). A few small monsters live in the pens: Kelbi, Mosswine, Anteka, a Hermitaur, a
+  Hornetaur and a young Popo. The monsters' code is a quest's and cannot run in the town, so these are plain drawn objects
+  (`ObjBase`) of ours that the executable's own functions load, animate, light and draw; what they do is ours too.
+  - `ranch-pens.txt`, beside the pack, says who lives in which pen and what room there is (outline, gate, solid things, food,
+    wallow, water, heights free for flying). `tools/ranch/make_pens.py` writes it from the ranch's plan. Without it the
+    pens are empty.
+  - The models are read from the player's own DATA.BIN at the first visit, on a thread of their own, with the player's mods
+    in place (`psp::read_game_files`), and cut down to the motions in use (`ranch_animals_pack.cpp`). They go in one
+    block of the kernel partition, about 1 MB, kept and used again by every later visit.
+  - `ranch_animals_herd.cpp` is their life, without the game: a seeded generator, each animal on its own rhythm (standing,
+    looking about, eating, resting, walking; head up when the hunter comes close). A path is worked out before the first
+    step so that the whole body keeps clear of the fence, the gate, solids, steep ground, deep water and the other animals
+    with their own paths, and an animal only stops where it can turn a whole circle. On a walk the animal advances by what
+    the game's motion moved it that update, so the feet match.
+  - Heights and slopes come from the floor of the pack's own collision. The round shadow is drawn with the states of the
+    hunter's, by which the projected shadows leave it out.
+  - Cost with 11 animals: under 1 ms an update, at most 82 KB of the 256 KB display list.
 
 ### Damage numbers
 

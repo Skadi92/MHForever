@@ -79,6 +79,10 @@ if(MHF_BUILD_TESTS)
     target_include_directories(test_mhfu_ranch PRIVATE host ${PROJECT_SOURCE_DIR}/tests/support)
     mhf_target_warnings(test_mhfu_ranch)
     add_test(NAME mhfu_ranch COMMAND test_mhfu_ranch)
+    add_executable(test_mhfu_ranch_animals tests/test_ranch_animals.cpp host/ranch_animals_herd.cpp host/ranch_animals_pack.cpp host/ranch_animals_place.cpp)
+    target_include_directories(test_mhfu_ranch_animals PRIVATE host ${PROJECT_SOURCE_DIR}/tests/support)
+    mhf_target_warnings(test_mhfu_ranch_animals)
+    add_test(NAME mhfu_ranch_animals COMMAND test_mhfu_ranch_animals ${PROJECT_SOURCE_DIR}/assets/ranch/game/ranch-pens.txt)
     add_executable(test_mhfu_sharpness tests/test_sharpness.cpp ../shared/sharpness_logic.cpp)
     target_include_directories(test_mhfu_sharpness PRIVATE host ${PROJECT_SOURCE_DIR}/tests/support)
     mhf_target_warnings(test_mhfu_sharpness)
@@ -122,7 +126,8 @@ foreach(program folder name IN ZIP_LISTS edition_targets edition_folders edition
         ../shared/enhancements.cpp ../shared/hall_chat.cpp ../shared/fast_start.cpp ../shared/hold_to_gather.cpp host/horn_songs.cpp host/gathering.cpp ../shared/gathering_logic.cpp host/gathering_art.cpp
         host/gathering_game_art.cpp ../shared/sharpness_gauge.cpp ../shared/sharpness_logic.cpp host/loadouts.cpp host/loadout_logic.cpp
         host/weapon_tree.cpp host/weapon_tree_logic.cpp host/game_ui.cpp host/quest_return.cpp host/key_quests.cpp host/wishlist.cpp
-        host/ranch.cpp host/ranch_logic.cpp)
+        host/ranch.cpp host/ranch_logic.cpp host/ranch_animals.cpp host/ranch_animals_herd.cpp
+        host/ranch_animals_pack.cpp host/ranch_animals_place.cpp)
     set_target_properties(${program} PROPERTIES OUTPUT_NAME ${name})
     # The FUComplete program leaves out what FUComplete's own options replace (host/main.cpp, kFucomplete).
     target_compile_definitions(${program} PRIVATE MHF_MHFU_FUC=$<STREQUAL:${name},mhfu-fuc>)
