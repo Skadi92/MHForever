@@ -290,6 +290,12 @@ mh_key_quest_language_sys = 0x08A631A0 # pointer to the object holding the selec
 mh_key_quest_language_offset = 0xF7A574 # u32 language index in the quest text tables
 
 mh_quest_return_timer_offset = 0x710 # in the quest object, frames left before the return to the village
+# --ranch (found 2026-12-31 in EU, then the same code in the other releases).
+mh_ranch_doors = 0x09B03F78 # lobby_task: the town's doors, 20 bytes each (u16 stage, u8 flags, u8, f32 x y z of the arrival, u16 angle)
+mh_ranch_stage = 0x09A4F060 # the stage manager*: the loaded stage, its id at +0x288
+mh_ranch_first_pack = 5808 # DATA.BIN: stage 0's pack, the others after it
+mh_ranch_music = 0x09CE4848 # game_sub: the music of each stage, 4 bytes (u16 track, u16 volume)
+
 mh_loading_screen_on = 0x2930C # offset in FileSys of the u8 set while the "Now Loading" screen is drawn
 mh_task_overlay_code = 0x09A5F400 # in the code of whichever task overlay is loaded (the village, a quest, the Training School)
 
@@ -300,6 +306,20 @@ system_active_overlays  = 0x00F7A580 # u16[6] inside System, active DATA.BIN fil
 # move (and paging) while the R panel is open (a test of flag 0x20; immediate 0 never finds it set) and while
 # Info is open (a branch on the Info level, never taken).
 [patches]
+# --ranch: at a door, the buttons are about to be tested (a0, s2 the door) and the warp to be started (a1 its index); a
+# file is about to be given memory (a2 its size, s1 the file, s2 its slot); a stage's pack is in memory and not read
+# yet (a0 the stage manager, a1 the pack); a stage's place in its map is looked up (a1 the map, a2 the stage); the
+# action guide has drawn a door's line (s0 the door, s2 the line's width, s4 the cockpit), and picks the words of a
+# door to the village (v0 the stage, a0 the Farm); the town has picked the stage's music (s0 the player, +0xC, +0x10).
+mh_ranch_buttons = "lobby_task.ovl 0x09AAD87C call"
+mh_ranch_door    = "lobby_task.ovl 0x09AAD8C0 call"
+mh_ranch_track   = "lobby_task.ovl 0x09A79324 call"
+mh_ranch_load    = "executable 0x088DDC24 call"
+mh_ranch_pack    = "executable 0x088C6DF8 call"
+mh_ranch_index   = "executable 0x088C722C call"
+mh_ranch_return  = "executable 0x088362B8 call"
+mh_ranch_guide   = "executable 0x088367F4 call"
+
 # Observe the flag check at entry (filter by the caller above) and HP immediately before the store.
 # Both call patches preserve the game instruction, even when the option is disabled.
 mh_damage_contact = "game_task.ovl 0x09B67628 call"
