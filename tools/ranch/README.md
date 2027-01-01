@@ -6,6 +6,7 @@ byte is written by this code; nothing of the game is read. Python 3 with numpy a
 ```
 python3 build_pack.py --models terrain.glb enclosures.glb --textures textures/ --layout layout.json --out ranch.pac --report
 python3 walk.py --models terrain.glb enclosures.glb --layout layout.json --picture map.png
+python3 make_pens.py layout.json enclos-contours.json ranch-pens.txt   # the animals' room; the second from assets/ranch/blend/enclosures.py
 python3 test_scene.py scene/                      # a small scene to try the converter with
 python3 check_pack.py ranch.pac --models ... --textures ... --blacksmith <checkout> --formats <mhfu_model's folder>
 ```
@@ -21,6 +22,7 @@ python3 check_pack.py ranch.pac --models ... --textures ... --blacksmith <checko
 | `hits.py` | HITS collision: grid, lists, triangles and their flags |
 | `environment.py` | entry 3 (light, fog) and entry 4 (camera zones) |
 | `view.py` | the town camera, and the triangles the GE drops beside it, which are cut |
+| `make_pens.py` | `ranch-pens.txt`, beside the pack: which animals live where |
 | `walk.py` | where a hunter can go, and where the camera cannot see him |
 
 Seen in the game (EU, stage 216 replaced): the stage is drawn without culling (every triangle from both sides), nothing
