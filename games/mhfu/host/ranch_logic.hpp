@@ -35,6 +35,19 @@ inline constexpr float kItemBoxRadius = 240.0f; // from its middle: the hunter i
 
 inline constexpr std::uint32_t kDoorBytes = 20, kPointBytes = 24;
 
+// The water, in the pack's second model (tools/ranch/build_pack.py): mesh 1 runs, mesh 2 is still. The game draws them
+// from a list of its own form, which scrolls their picture: frames for a whole turn, at 30 a second. The game's count
+// of frames is 16 bits wide: with a power of two the picture does not jump when it starts again.
+inline constexpr std::uint8_t kRunningWater = 1, kStillWater = 2;
+inline constexpr std::uint16_t kRunningTurn = 64, kStillTurn = 2048;
+inline constexpr std::uint8_t kAlphaReference = 8; // the stage's 0x80 hides what is less than half opaque
+inline constexpr std::uint32_t kListEntry = 8, kScrollBytes = 8, kWaterBytes = 2 * (kListEntry + kScrollBytes);
+
+// Two entries of a stage's list, then what they point to; `address` is where this is put.
+[[nodiscard]] std::array<std::uint8_t, kWaterBytes> water_list(std::uint32_t address);
+// How many of those entries the pack has a mesh for (a good pack: pack_problem).
+[[nodiscard]] std::uint16_t water_meshes(std::span<const std::uint8_t> pack);
+
 // Why the game could not load this stage pack; nothing when it can.
 [[nodiscard]] std::optional<std::string> pack_problem(std::span<const std::uint8_t> pack);
 

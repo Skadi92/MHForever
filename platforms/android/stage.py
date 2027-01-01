@@ -103,6 +103,9 @@ def main() -> int:
             fonts = game_dir / "fonts"
             if fonts.is_dir():
                 shutil.copytree(fonts, out / "assets/app/fonts", dirs_exist_ok=True)
+            ranch = game_dir / "ranch"  # Freedom Unite's ranch, beside its programs
+            if ranch.is_dir():
+                shutil.copytree(ranch, out / "assets/app/ranch", dirs_exist_ok=True)
         if args.tests:
             check = build / "platforms/psp/libtest_gl_shaders_gl.so"
             if check.is_file():

@@ -403,6 +403,9 @@ get_property(_programs GLOBAL PROPERTY MHF_GAME_PROGRAMS)
 if(_programs)
     list(GET _programs 0 _first)
     set(_place_commands COMMAND ${CMAKE_COMMAND} -E copy_directory $<TARGET_FILE_DIR:${_first}>/fonts ${_launcher_resources}/fonts)
+    if(TARGET mhf_mhfu_ranch) # Freedom Unite's ranch (--ranch): its files, beside the programs as the fonts
+        list(APPEND _place_commands COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different ${PROJECT_SOURCE_DIR}/assets/ranch/game ${_launcher_resources}/ranch)
+    endif()
     foreach(program IN LISTS _programs)
         list(APPEND _place_commands COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:${program}> $<TARGET_FILE_DIR:mhf_launcher>)
     endforeach()
@@ -465,6 +468,7 @@ if(UNIX AND NOT APPLE)
         install(FILES ${PROJECT_SOURCE_DIR}/third_party/fonts/noto-sans-jp/LICENSE
                 DESTINATION ${CMAKE_INSTALL_BINDIR}/fonts RENAME LICENSE-NotoSansJP)
         install(DIRECTORY ${PROJECT_SOURCE_DIR}/assets/hd-text/ DESTINATION ${CMAKE_INSTALL_BINDIR}/fonts/hd-text)
+        install(DIRECTORY ${PROJECT_SOURCE_DIR}/assets/ranch/game/ DESTINATION ${CMAKE_INSTALL_BINDIR}/ranch)
     endif()
     install(FILES ${PROJECT_SOURCE_DIR}/packaging/linux/MHForever.desktop
             DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)

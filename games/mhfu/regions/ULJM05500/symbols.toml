@@ -302,10 +302,14 @@ system_active_overlays  = 0x00F7A3C0 # u16[6] inside System, active DATA.BIN fil
 # file is about to be given memory (a2 its size, s1 the file, s2 its slot); a stage's pack is in memory and not read
 # yet (a0 the stage manager, a1 the pack); a stage's place in its map is looked up (a1 the map, a2 the stage); the
 # action guide has drawn a door's line (s0 the door, s2 the line's width, s4 the cockpit), and picks the words of a
-# door to the village (v0 the stage, a0 the Farm); the town has picked the stage's music (s0 the player, +0xC, +0x10).
+# door to the village (v0 the stage, a0 the Farm); the town has picked the stage's music (s0 the player, +0xC, +0x10);
+# "Select destination" looks a line up in its table (s1 the menu, a0 the place of the door it was opened at); a
+# place's people are about to be made (s4 the stage, s6 how many).
 mh_ranch_buttons = "lobby_task.ovl 0x09AA8814 call"
 mh_ranch_door    = "lobby_task.ovl 0x09AA8858 call"
 mh_ranch_track   = "lobby_task.ovl 0x09A745AC call"
+mh_ranch_destination = "lobby_task.ovl 0x09A5EBE8 call"
+mh_ranch_people  = "lobby_task.ovl 0x09AD6EF4 call"
 mh_ranch_load    = "executable 0x088E0F0C call"
 mh_ranch_pack    = "executable 0x088C9740 call"
 mh_ranch_index   = "executable 0x088C9B74 call"

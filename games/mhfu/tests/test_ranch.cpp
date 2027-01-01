@@ -49,6 +49,17 @@ int main() {
     const std::array<std::uint8_t, 24> point_bytes{0, 0, 7, 0, 0, 0, 0x80, 0x3F, 0, 0, 0, 0xC0, 0, 0, 0, 0x3F, 0, 0, 0, 0x40, 1, 0x80, 9, 0};
     MHF_CHECK(point == point_bytes);
 
+    // The water: two entries of the stage's list, and where each finds its scrolling.
+    const auto water = ranch::water_list(0x08012340u);
+    const std::array<std::uint8_t, 32> water_bytes{6, 0, 8, 1, 0x50, 0x23, 1, 8, 6, 0, 8, 2, 0x58, 0x23, 1, 8, 8, 0, 0, 0, 64, 0, 0, 0, 8, 0, 0, 0, 0, 8, 0, 0};
+    MHF_CHECK(water == water_bytes);
+    MHF_CHECK(0x10000 % ranch::kRunningTurn == 0 && 0x10000 % ranch::kStillTurn == 0);
+    for (const auto &[meshes, drawn] : {std::pair{0, 0}, {1, 0}, {2, 1}, {3, 2}, {4, 2}}) {
+        auto pack = good;
+        pack[0x240 + 0x1C] = static_cast<std::uint8_t>(meshes);
+        MHF_CHECK(ranch::water_meshes(pack) == drawn);
+    }
+
     // Before or after the table, the game's sum (modulo 2^32) lands on the entry, which stays within the slack.
     for (const std::uint32_t block : {0x08012340u, 0x08012344u, 0x09F00008u, 0x09B03F78u}) {
         const auto own = ranch::own_door(0x09B03F78u, block);
