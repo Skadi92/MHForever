@@ -858,23 +858,23 @@ class Cut:
 
 def t_net_a(rng, n):
     q = Cut(n, "6f5d44", (True, True))
-    step = n / 4
+    step = n / 2  # wide meshes: the animal behind has to be seen
     for s in (1, -1):
-        for i in range(4):
-            for j in range(4):
+        for i in range(2):
+            for j in range(2):
                 x, y = (i + 0.5) * step, j * step + (0 if s > 0 else 0)
                 x0, y0 = i * step, j * step
                 if s < 0:
                     x0 += step
                 g = math.atan2(1, s)
                 L = step * math.sqrt(2)
-                for w, c, o in ((11, "3f3324", 1.0), (8, "8a7352", -0.6), (3.2, "b59d77", -2.0)):
+                for w, c, o in ((9, "3f3324", 1.0), (6.5, "8a7352", -0.6), (2.6, "b59d77", -2.0)):
                     q.stroke(x0 + o * 0.5, y0 + o, g, L, w, hexc(c), s * 0.0, (1, 1), 3)
-                for k in range(5):
-                    t = (k + 0.5) / 5 * L
+                for k in range(10):
+                    t = (k + 0.5) / 10 * L
                     q.c.stroke(x0 + math.cos(g) * t, y0 + math.sin(g) * t, g - 0.9, 8, 2.2, hexc("5a4932"))
-    for i in range(4):
-        for j in range(4):
+    for i in range(2):
+        for j in range(2):
             x, y = i * step, j * step
             q.blob(rng, x + 1, y + 1.5, 10, 10, hexc("46382a"), rough=0.06)
             q.blob(rng, x, y, 8, 7.5, hexc("927a58"), rough=0.1)
