@@ -274,7 +274,7 @@ bool Herd::settle(const Species &kind, std::size_t pen, int number) {
     a.species = &kind, a.pen = pen, a.number = number;
     a.pace = 0.7f + 0.8f * random();
     a.slot = kind.stand;
-    a.lift = a.lift_to = pens_[pen].low;
+    a.lift = a.lift_to = std::max(pens_[pen].low, pens_[pen].high);
     a.circle = 160;
     for (int i = 0; i < 400; ++i) {
         a.x = low.x + (high.x - low.x) * random(), a.z = low.z + (high.z - low.z) * random();
@@ -364,7 +364,8 @@ void Herd::fly(Animal &a) {
         a.linger = static_cast<int>(30 * (3 + 6 * random()));
         a.speed_to = what < 0.25f ? 0.0f : kCruise * (0.8f + 0.6f * random());
         a.circle = 145 + 35 * random();
-        if (what > 0.7f && pen.climb && pen.high > pen.low) a.lift_to = a.lift > pen.low ? pen.low : pen.high, a.speed_to = kCruise;
+        // Mostly up, where the hunter sees it over the door and the fence.
+        if (const bool up = a.lift > pen.low; pen.climb && pen.high > pen.low && what > (up ? 0.85f : 0.55f)) a.lift_to = up ? pen.low : pen.high, a.speed_to = kCruise;
         if (what > 0.35f && what < 0.55f && a.lift == pen.low) { // down for a while
             const int turn = ticks_of(a, rest.still);
             a.steps = {{s.stand, 24, 14}, {rest.down, ticks_of(a, rest.down), 8}, {rest.still, turn * (2 + static_cast<int>(next() % 4)), 4}, {rest.up, ticks_of(a, rest.up), 4}};
