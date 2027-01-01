@@ -10,7 +10,7 @@
 The version defaults to the one in `project(MHForever VERSION ...)` (CMakeLists.txt), so archives, the launcher and the
 core program never drift apart; pass --version only to override it.
 
-The archive contains our programs, the free fonts, the project and third-party licenses and a player README. On Windows
+The archive contains our programs, the free fonts, Freedom Unite's ranch (assets/ranch/game), the project and third-party licenses and a player README. On Windows
 it also carries FFmpeg's DLLs (--ffmpeg-dlls, the folder CMake copies them to), because the game loads them from its own
 folder and a clean PC has none. On Linux, MHForever is a small program that starts the window, MHForever-window
 (--launcher-window), and the archive carries WebKitGTK for systems without it (--webkit-bundle, the folder
@@ -208,6 +208,8 @@ def check_inputs(args, launcher_name: str, game_name: str) -> dict[str, pathlib.
     elif args.ffmpeg_dlls is not None:
         print("error: --ffmpeg-dlls is for the Windows archive; Linux links FFmpeg statically", file=sys.stderr)
         return None
+    for path in sorted((ROOT / "assets/ranch/game").iterdir()):  # Freedom Unite's ranch, our own models (--ranch)
+        files[f"ranch/{path.name}"] = path
     files.update(LICENSES)
     for name, path in files.items():
         if not path.is_file():

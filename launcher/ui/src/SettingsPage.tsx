@@ -871,7 +871,7 @@ export function GameSettingsPage({ state, onChange, onChangeCopy, onRemoveCopy, 
   // The enhancements: what changes how the game is played, in one section with a part for each moment. A game gets the
   // section with its first one.
   const hunting = [s.sharpnessGauge, s.holdToGather, ...(damage ? [s.damageNumbers] : []), ...(enhanced ? [s.gatheringAssistance, s.hornSongs] : [])];
-  const village = enhanced ? [s.loadouts, s.questReturn, s.keyQuests, s.hallChat, s.hallChangeEquipment, s.hallFelyneMeal] : shared ? [s.hallChat] : [];
+  const village = enhanced ? [s.ranch, s.loadouts, s.questReturn, s.keyQuests, s.hallChat, s.hallChangeEquipment, s.hallFelyneMeal] : shared ? [s.hallChat] : [];
   const smithy = enhanced ? [!!s.weaponTree, s.smithyBrowse, s.trueWeaponValues] : [];
   const start = [s.skipIntro, s.fastTransitions, s.fastSupplyBox];
   const huntingSummary = count(...hunting), villageSummary = count(...village), startSummary = count(...start);
@@ -1114,6 +1114,10 @@ export function GameSettingsPage({ state, onChange, onChangeCopy, onRemoveCopy, 
           )}
         </Subsection>}
         {shared && <Subsection id="game.village" title="Village and hall" summary={villageSummary}>
+          {enhanced && <div className="srow">
+            <div className="slabel"><b>Ranch beside Pokke Farm</b><span>At the village's door to Pokke Farm, Triangle leads to a second place: a small valley with pens for creatures, made for MHForever. Square still goes to the Farm. The pens are empty for now.</span></div>
+            <Toggle on={s.ranch ?? false} onToggle={() => onChange({ ranch: !(s.ranch ?? false) })} label="Ranch beside Pokke Farm" />
+          </div>}
           {enhanced && <div className="srow">
             <div className="slabel"><b>Item and equipment sets</b><span>SELECT in an item box's menu: item sets that fill the pouch from the Item Box, and names and five pages for the game's equipment sets.</span></div>
             <Toggle on={s.loadouts ?? false} onToggle={() => onChange({ loadouts: !(s.loadouts ?? false) })} label="Item and equipment sets" />

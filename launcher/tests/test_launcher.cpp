@@ -413,6 +413,15 @@ int main(int argc, char **argv) {
         quest_return["questReturn"] = "no";
         l.set_settings(quest_return);
         CHECK(l.state()["settings"]["questReturn"].as_bool());
+        // The Ranch: off by default, a bool turns it on, anything else is ignored.
+        CHECK(!l.state()["settings"]["ranch"].as_bool(true));
+        Json ranch;
+        ranch["ranch"] = true;
+        l.set_settings(ranch);
+        CHECK(l.state()["settings"]["ranch"].as_bool());
+        ranch["ranch"] = "no";
+        l.set_settings(ranch);
+        CHECK(l.state()["settings"]["ranch"].as_bool());
         CHECK(!l.state()["settings"]["keyQuests"].as_bool(true));
         Json key_quests;
         key_quests["keyQuests"] = true;
@@ -1859,6 +1868,7 @@ int main(int argc, char **argv) {
             gathering["gatheringAssistance"] = enabled;
             gathering["skipIntro"] = enabled;
             gathering["holdToGather"] = enabled;
+            gathering["ranch"] = enabled;
             l.set_settings(gathering);
             const auto plan = l.plan_launch("mhfu");
             CHECK(plan.error.empty());
@@ -1866,6 +1876,9 @@ int main(int argc, char **argv) {
             CHECK((std::find(plan.args.begin(), plan.args.end(), "--gathering-indicators") != plan.args.end()) == enabled);
             CHECK((std::find(plan.args.begin(), plan.args.end(), "--auto-gathering-tools") != plan.args.end()) == enabled);
             CHECK((std::find(plan.args.begin(), plan.args.end(), "--hold-to-gather") != plan.args.end()) == enabled);
+            const auto ranch = std::find(plan.args.begin(), plan.args.end(), "--ranch");
+            CHECK((ranch != plan.args.end()) == enabled);
+            if (enabled) CHECK(ranch + 1 != plan.args.end() && *(ranch + 1) == platform::to_utf8(plan.cwd / "ranch"));
             Launcher again(base, data);
             CHECK(again.state()["settings"]["gatheringAssistance"].as_bool() == enabled);
             CHECK(again.state()["settings"]["holdToGather"].as_bool() == enabled);
@@ -2060,9 +2073,10 @@ int main(int argc, char **argv) {
         // The enhancements it shares with Freedom Unite, off until they are turned on.
         for (const bool on : {true, false}) {
             Json shared;
-            for (const char *key : {"skipIntro", "fastTransitions", "holdToGather", "sharpnessGauge", "hallChat"}) shared[key] = on;
+            for (const char *key : {"skipIntro", "fastTransitions", "holdToGather", "sharpnessGauge", "hallChat", "ranch"}) shared[key] = on;
             l.set_settings(shared);
             const auto args = l.plan_launch("mhp3").args;
+            CHECK(std::find(args.begin(), args.end(), "--ranch") == args.end()); // Freedom Unite's alone
             for (const char *flag : {"--skip-intro", "--fast-transitions", "--hold-to-gather", "--sharpness-gauge", "--hall-chat"}) {
                 CHECK((std::find(args.begin(), args.end(), flag) != args.end()) == on);
             }

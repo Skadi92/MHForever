@@ -631,6 +631,7 @@ Json default_settings() {
     s["trueWeaponValues"] = false; // menus show attack and element without the game's display multipliers
     s["fastTransitions"] = false; // the black and loading screens outside quests run without waiting
     s["questReturn"] = false; // "Return from Quest" in the Start menu once a solo quest is done
+    s["ranch"] = false; // the Ranch beside Pokke Farm: Triangle at the Farm's door (Freedom Unite)
     s["keyQuests"] = false; // a label on the key quests at the quest counters
     s["hallChat"] = false; // the players of an online hall write to each other (T key)
     s["loadouts"] = false; // item sets and equipment set pages from an item box's menu (SELECT)
@@ -2976,7 +2977,7 @@ void Launcher::apply_settings(const std::string &disc_id, const Json &partial) {
         s["smoothTextures"] = smooth;
         s["textureFilter"] = smooth ? "linear" : "auto";
     }
-    for (const char *key : {"fullscreen", "smaa", "fpsCounter", "packMipmaps", "projectedShadows", "wholeMapShadows", "widescreen", "integerScale", "controlsHintSeen", "nativeFrameRate", "removeMh3uDefenseBonus", "trueWeaponValues", "fastSupplyBox", "fastTransitions", "questReturn", "keyQuests", "loadouts", "hallChat", "hallChangeEquipment", "hallFelyneMeal", "sharpnessGauge", "smithyBrowse", "smithyLayout",
+    for (const char *key : {"fullscreen", "smaa", "fpsCounter", "packMipmaps", "projectedShadows", "wholeMapShadows", "widescreen", "integerScale", "controlsHintSeen", "nativeFrameRate", "removeMh3uDefenseBonus", "trueWeaponValues", "fastSupplyBox", "fastTransitions", "questReturn", "ranch", "keyQuests", "loadouts", "hallChat", "hallChangeEquipment", "hallFelyneMeal", "sharpnessGauge", "smithyBrowse", "smithyLayout",
                             "analogCamera", "pspControls", "mouseCamera", "hornSongs", "gatheringAssistance", "holdToGather", "skipIntro", "fucDosAudio", "fucHornTweak", "fucLaoEarlyKill", "fucFullChest",
                             "fucDrinkBuff", "fdxHoldToGather", "fdxTrueRaw", "fdxLaoEarlyKill", "fdxSnsDebuff", "fdxFileReplacer",
                             "fdxFelyneSkills", "fdxDrinkBuff", "fdxInstantSupply", "fdxOfflineTreasure"}) {
@@ -4275,6 +4276,10 @@ Launcher::LaunchPlan Launcher::plan_launch(const std::string &game_id) {
     }
     if (s["fastTransitions"].as_bool()) plan.args.push_back("--fast-transitions");
     if (s["questReturn"].as_bool()) plan.args.push_back("--quest-return");
+    if (std::string_view(entry->game) == "mhfu" && s["ranch"].as_bool()) {
+        plan.args.push_back("--ranch"); // its folder is beside the programs, as the fonts are
+        plan.args.push_back(platform::to_utf8(plan.cwd / "ranch"));
+    }
     if (s["keyQuests"].as_bool()) plan.args.push_back("--key-quests");
     if (s["hallChat"].as_bool()) plan.args.push_back("--hall-chat");
     if (s["loadouts"].as_bool()) plan.args.push_back("--loadouts");

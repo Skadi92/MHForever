@@ -130,6 +130,13 @@ foreach(program folder name IN ZIP_LISTS edition_targets edition_folders edition
     target_link_libraries(${program} PRIVATE ${program}_generated mhf_psp_runtime mhf_psp_tools mhf_core mhf_mhfu_data
         mhf_texture_pack mhf_texture_images mhf_psp_achievements)
     mhf_psp_copy_fonts(${program})
+    # The ranch's files (--ranch), in ranch/ beside the programs; one copy for the programs of this folder.
+    if(NOT TARGET mhf_mhfu_ranch)
+        add_custom_target(mhf_mhfu_ranch
+            COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different ${PROJECT_SOURCE_DIR}/assets/ranch/game $<TARGET_FILE_DIR:${program}>/ranch
+            VERBATIM)
+    endif()
+    add_dependencies(${program} mhf_mhfu_ranch)
     if(WIN32)
         target_sources(${program} PRIVATE ${MHF_WINDOWS_RESOURCES})
     endif()
