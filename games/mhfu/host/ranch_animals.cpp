@@ -33,7 +33,7 @@ using psp::Runtime;
 
 constexpr bool kMapped = region::mh_object_ctor && region::mh_object_init && region::mh_object_model && region::mh_object_textures && region::mh_object_skeleton &&
                          region::mh_object_motion && region::mh_object_blend && region::mh_object_step && region::mh_object_pose && region::mh_draw_queue &&
-                         region::mh_lights_place && region::mh_lights_set && region::mh_world_matrix && region::mh_draw_manager && region::mh_light_manager &&
+                         region::mh_lights_place && region::mh_lights_set && region::mh_world_matrix && region::mh_draw_manager && region::mh_light_manager && region::mh_ranch_stage &&
                          region::mh_ge_cursor && region::mh_monster_packs && region::mh_game_sys && region::mh_player_manager;
 
 // The game's drawn object, and a joint of its skeleton.
@@ -243,8 +243,12 @@ bool ready(Runtime &rt) {
 // Once an update, when everything in the scene has moved and before it is drawn.
 void on_frame(Runtime &rt, Context &ctx) {
     if constexpr (kMapped) {
-        if (!state.here || !ready(rt) || !rt.overlay_active("_ovl_lobby_task")) return;
         auto &m = rt.memory();
+        if (!state.here || !rt.overlay_active("_ovl_lobby_task")) return;
+        // On the way out the town still draws for a while, in the dark, with the stage gone: no floor, and no lights, which
+        // the game's functions read from the stage.
+        const std::uint32_t stages = m.load32(*region::mh_ranch_stage);
+        if (!m.contains(stages, 4) || m.load32(stages) == 0 || !ready(rt)) return;
         const Call call{rt, ctx};
         ranch::Herd &herd = *state.herd;
         if (!state.settled) {
