@@ -234,8 +234,9 @@ def quantise(a, colours, dither=0.35, alpha=None, seed=1):
 
 
 # ---------------------------------------------------------------- ground
-GRASS = ["2c3424", "404a30", "57613f", "707a4f", "8b9163", "aaa97c"]
+GRASS = ["38451f", "56672c", "75853b", "949f4c", "b3b665", "d2cd8a"]  # light enough for the vertex colours to darken it
 DIRT = ["4a4034", "63574a", "7a6c5b", "8f806c", "a39580", "b9ac97"]
+TROD = ["7f6f5e", "978674", "aa9a87", "baab98", "c8bba9", "d8cdbd"]  # paths: pale, worn smooth
 
 
 def blades(p, rng, n, count, tone, size=1.0, mask=None):
@@ -251,7 +252,7 @@ def blades(p, rng, n, count, tone, size=1.0, mask=None):
             continue
         c = clump.id[yi, xi]
         up = clump.dy[yi, xi] / 30
-        v = np.clip(0.16 + 0.55 * t + tone[yi, xi] * 0.09 - up * 0.10 + rng.normal(0, 0.10), 0, 1)
+        v = np.clip(0.30 + 0.38 * t + tone[yi, xi] * 0.09 - up * 0.10 + rng.normal(0, 0.10), 0, 1)
         col = ramp(np.array(v), GRASS)
         if rng.random() < 0.10:
             col = col * 0.5 + hexc("a89a66") * 0.5 * (0.6 + 0.5 * t)
@@ -262,59 +263,46 @@ def blades(p, rng, n, count, tone, size=1.0, mask=None):
 
 def grass_field(rng, n):
     tone = level(fbm(rng, n, 22, 3)) * 0.8
-    p = Paint(ramp(0.20 + 0.05 * tone, GRASS))
-    blades(p, rng, n, 8200, tone)
+    soft = level(fbm(rng, n, 30, 2))  # wide soft tufts, lit on top: the lawn reads as masses, not as hairs
+    a = ramp(0.46 + 0.07 * tone + 0.9 * light(soft * 9), GRASS)
+    p = Paint(repaint(a, rng, 2600, 34, 13, -math.pi / 2 + 0.4 * noise(rng, n, 40), 5))
+    blades(p, rng, n, 2300, tone + 1.5 * soft, 1.25)
     return p
 
 
 def t_grass(rng, n):
     p = grass_field(rng, n)
-    for _ in range(9):
-        x, y = rng.random(2) * n
-        pebble(p, rng, x, y, rng.uniform(4, 7), hexc("8d8b7c") * rng.uniform(0.85, 1.1), hexc("2e3320"))
     return even(p.arr())
 
 
-def dirt_field(rng, n, pebbles=150):
+def dirt_field(rng, n, pebbles=150, ramp_=None, calm=1.0):
     """Trodden earth: flat worn patches, crumbs, sunk pebbles."""
     h = level(fbm(rng, n, 26, 4, 0.55))
     c = Cells(rng, n, 170, (1.5, 1), 1, 9, 12)
     worn = c.each(rng.normal(0, 0.045, 170))
-    a = ramp(0.52 + worn + 0.05 * h + 0.7 * light(h * 5), DIRT)
+    a = ramp(0.52 + worn * calm + 0.05 * h + 0.7 * light(h * 5 * calm), ramp_ or DIRT)
     a = a + 4 * noise(rng, n, 40)[..., None] * np.array([1, 0, -1])
     p = Paint(a)
     for i in range(3600):  # dabs, not strands
         x, y = rng.random(2) * n
         r = rng.uniform(3, 8)
-        p.blob(rng, x, y, r * 1.5, r * 0.75, a[int(y), int(x)] + rng.normal(0, 10) + rng.normal(0, 2, 3), rng.normal(0, 0.4), 0.3, 8)
+        p.blob(rng, x, y, r * 1.5, r * 0.75, a[int(y), int(x)] + rng.normal(0, 10 * calm) + rng.normal(0, 2, 3), rng.normal(0, 0.4), 0.3, 8)
     for _ in range(300):
         x, y = rng.random(2) * n
         q = a[int(y), int(x)]
         r = rng.uniform(2.5, 5.5)
-        p.blob(rng, x + 1.5, y + 2.5, r * 1.3, r * 0.8, q * 0.62, 0, 0.3, 8)
+        p.blob(rng, x + 1.5, y + 2.5, r * 1.3, r * 0.8, q * (1 - 0.38 * calm), 0, 0.3, 8)
         p.blob(rng, x, y, r * 1.1, r * 0.7, q * 1.14 + 5, 0, 0.3, 8)
     for r in np.sort(rng.gamma(2.0, 2.4, pebbles) + 3):
         x, y = rng.random(2) * n
         tint = [hexc("9a9284"), hexc("8a8378"), hexc("a39a86"), hexc("7f7a74")][rng.integers(4)]
-        pebble(p, rng, x, y, min(r, 15), tint * rng.uniform(0.86, 1.06), hexc("463c31"))
+        tint = tint * (1 if calm == 1 else 1.22)
+        pebble(p, rng, x, y, min(r, 15 * calm), tint * rng.uniform(0.86, 1.06), hexc("463c31") if calm == 1 else hexc("8a7a68"))
     return p
 
 
 def t_path(rng, n):
-    return even(dirt_field(rng, n).arr())
-
-
-def t_grass_dirt(rng, n):
-    d = dirt_field(rng, n, 120).arr()
-    m = level(level(fbm(rng, n, 24, 4, 0.6)))
-    m = m - np.quantile(m, 0.50)
-    edge = np.clip(1 - np.abs(m + 0.10) / 0.16, 0, 1)
-    d = d * (1 - 0.35 * edge[..., None])
-    g = grass_field(rng, n).arr()
-    a = np.where((m > 0)[..., None], g, d)
-    p = Paint(a)
-    blades(p, rng, n, 5200, 0 * m, 0.9, np.clip(0.5 + m * 2.2, 0.025, 1) * (m < 0.5))
-    return even(p.arr())
+    return even(dirt_field(rng, n, 46, TROD, 0.5).arr())
 
 
 def t_mud(rng, n):
@@ -411,7 +399,7 @@ def t_snow(rng, n):
 
 
 # ---------------------------------------------------------------- stone
-STONE = ["2f2e2e", "4b4946", "67645e", "827e75", "9d988c", "b9b4a6", "d2cec2"]
+STONE = ["2b2f36", "474e58", "626a74", "7d858d", "979ea3", "b3b8ba", "d2d4d2"]  # cold grey, as under a mountain sky
 
 
 def facets(rng, n, count, stretch, warp, tilt=1.0):
@@ -430,19 +418,19 @@ def rockface(rng, n, big, mid, small, stretch, angle):
     c2, v2 = facets(rng, n, mid, stretch, 5, 0.8)
     c3, v3 = facets(rng, n, small, (1, 1), 4, 0.45)
     h = fbm(rng, n, 12, 4, 0.6)
-    v = 0.50 + v1 + v2 * 0.8 + v3 * 0.6 + 0.6 * light(h * 2.2) + 0.03 * fbm(rng, n, 40, 2)
+    v = 0.52 + v1 * 1.1 + v2 * 0.7 + v3 * 0.25 + 0.6 * light(h * 2.2) + 0.06 * fbm(rng, n, 40, 2)
     a = ramp(v, STONE)
     warm = fbm(rng, n, 34, 3)
-    a = a + warm[..., None] * np.array([3.5, 0.5, -3.5])
-    a = repaint(a, rng, 4200, 18, 7, angle, 6)
+    a = a + warm[..., None] * np.array([2.5, 0.5, -2.5])
+    a = repaint(a, rng, 3000, 34, 12, angle, 7)  # broad strokes along the rock
     b1, b2 = c1.edge, c2.edge
     some = c2.each(rng.random(mid)) > 0.62
     lit1 = np.roll(b1, (-5, -4), (0, 1))
     a = a * (1 + 0.20 * np.exp(-(lit1 / 3.0) ** 2) * (b1 > 3))[..., None]
-    a = a * (1 - 0.66 * np.exp(-(b1 / np.clip(2.4 + 1.9 * h, 0.8, 5.5)) ** 2))[..., None]
-    a = a * (1 - 0.40 * np.exp(-(b2 / 2.0) ** 2) * some)[..., None]
+    a = a * (1 - 0.52 * np.exp(-(b1 / np.clip(2.4 + 1.9 * h, 0.8, 5.5)) ** 2))[..., None]
+    a = a * (1 - 0.26 * np.exp(-(b2 / 2.0) ** 2) * some)[..., None]
     p = Paint(a)
-    for _ in range(190):  # chips: a light edge over a dark one
+    for _ in range(90):  # chips: a light edge over a dark one
         x, y = rng.random(2) * n
         c = a[int(y), int(x)]
         g = angle + rng.normal(0, 0.5)
@@ -453,7 +441,7 @@ def rockface(rng, n, big, mid, small, stretch, angle):
 
 
 def t_rock(rng, n):
-    a, h, _ = rockface(rng, n, 9, 34, 150, (1.3, 1), 0.3)
+    a, h, _ = rockface(rng, n, 6, 20, 60, (1.3, 1), 0.3)
     p = Paint(a)
     lich = noise(rng, n, 30)
     for _ in range(360):
@@ -466,7 +454,7 @@ def t_rock(rng, n):
 
 def cliff_field(n):
     rng = np.random.default_rng(4107)
-    a, h, c = rockface(rng, n, 11, 36, 130, (1, 2.1), 1.35)
+    a, h, c = rockface(rng, n, 8, 24, 60, (1, 2.3), 1.40)
     lum = 1 + 0.05 * noise(rng, n, (70, 6))  # water streaks
     return even(a * lum[..., None], 80, 0.6), h, c
 
@@ -981,6 +969,53 @@ def t_flowers_a(rng, n):
     return q.out(0.40)
 
 
+def t_meadow_a(rng, n):
+    """Two strips, foot at the bottom of each: above, low grass with daisies; below, taller stems, broad leaves and yellow heads."""
+    q = Cut(n, "66753a")
+    h = n // 2
+
+    def clump(base, tall, count, lo, hi):
+        for i in range(count):
+            t = i / count
+            x = n * (0.5 + 0.40 * (2 * rng.beta(1.3, 1.3) - 1))
+            edge = 1 - abs(2 * x / n - 1) ** 2.2 * 0.6
+            g = -math.pi / 2 + (x / n - 0.5) * 0.9 + rng.normal(0, 0.3)
+            l = tall * edge * rng.uniform(0.45, 1.0)
+            c = ramp(np.array(np.clip(lo + (hi - lo) * t + rng.normal(0, 0.1), 0, 1)), GRASS)
+            q.stroke(x, base + 2, g, l, rng.uniform(7, 12), c, rng.normal(0, 0.5), (0.85, 0.1), 6)
+
+    def head(x, y, size, k):
+        rim, mid, top, eye = {"w": ("aeb7ae", "e8ebe4", "fbfaf2", "d0a53c"), "y": ("a8862c", "e0bd45", "f3dc7c", "a8702a")}[k]
+        ph = rng.uniform(0, 6)
+        for s, c, o in ((1.0, rim, 2), (0.9, mid, 0), (0.5, top, -1)):
+            for j in range(5):
+                t = ph + j * 2 * math.pi / 5
+                q.blob(rng, x + math.cos(t) * size * 0.55, y + math.sin(t) * size * 0.45 + o, size * 0.5 * s, size * 0.36 * s, hexc(c), t, 0.08)
+        q.blob(rng, x, y, size * 0.24, size * 0.2, hexc(eye))
+
+    clump(h - 2, h * 0.62, 170, 0.15, 0.85)
+    for _ in range(13):
+        x, y = n * rng.uniform(0.12, 0.88), h * rng.uniform(0.18, 0.62)
+        q.stroke(x + rng.normal(0, 6), h, -math.pi / 2, h - y, 5, hexc("75853b"), 0, (1, 0.8), 5)
+        head(x, y, rng.uniform(13, 18), "w")
+    lower = Cut(n, "66753a")
+    q, upper = lower, q
+    clump(n, h * 0.86, 150, 0.1, 0.75)
+    for _ in range(16):  # broad leaves low down
+        x = n * rng.uniform(0.14, 0.86)
+        g = -math.pi / 2 + rng.normal(0, 0.9)
+        c = ramp(np.array(rng.uniform(0.3, 0.8)), GRASS) * [0.86, 1.0, 1.0]
+        ex, ey = q.stroke(x, n, g, rng.uniform(36, 72), 26, c, rng.normal(0, 0.4), (0.4, 0.05), 7)
+        q.c.stroke(x, n, g, 40, 4, c * 1.2, 0, (0.6, 0.1), 5)
+    for _ in range(8):
+        x, y = n * rng.uniform(0.14, 0.86), h + h * rng.uniform(0.10, 0.45)
+        q.stroke(x + rng.normal(0, 8), n, -math.pi / 2, n - y, 6, hexc("66753a"), 0, (1, 0.8), 5)
+        head(x, y, rng.uniform(13, 17), "y")
+    (c0, a0), (c1, a1) = upper.out(0.38), lower.out(0.38)
+    k = h // K
+    return np.concatenate([c0[:k], c1[k:]]), np.concatenate([a0[:k], a1[k:]])
+
+
 def t_pine_a(rng, n):
     """A whole mountain pine from the side: foot at the bottom middle, drooping tiers, snow on the upper sides."""
     q = Cut(n, "22302b")
@@ -1146,48 +1181,6 @@ def t_mountains_a(rng, n):
     return c, np.where(cov > 0.5, 255, 0)
 
 
-def t_sign(rng, n):
-    """Ranch board: horned head in a ring, red-brown paint worn on wood."""
-    p = Paint(np.zeros((n, n, 3)), (False, False))
-    for i, (x, w) in enumerate(((0, 88), (88, 84), (172, 84))):  # boards, turned afterwards to lie flat
-        grain(rng, n, x, w, [0.58, 0.64, 0.56][i], 0.4, 0, p, 1.0)
-        p.poly([(x - 2.5, 0), (x + 2.5, 0), (x + 2.5, n), (x - 2.5, n)], hexc("2a1f18"))
-        p.poly([(x + 2.5, 0), (x + 6, 0), (x + 6, n), (x + 2.5, n)], hexc("d0bea3"))
-    a = p.arr().transpose(1, 0, 2)
-    m = Paint(np.zeros((n, n)), (False, False))
-    c = n / 2
-    R = 104
-    t = np.linspace(0, 2 * np.pi, 48)
-    m.poly(np.stack([c + R * np.cos(t), c + R * np.sin(t)], 1), 255)
-    m.poly(np.stack([c + (R - 14) * np.cos(t), c + (R - 14) * np.sin(t)], 1), 0)
-    for s in (-1, 1):
-        X = lambda v: c + s * v
-        arc = np.linspace(0, 1, 14)
-        g = -0.15 + arc * 3.5
-        ox, oy = 20 + 44 * np.sin(g) * (1 - 0.1 * arc) + 2, c - 62 + 32 - 34 * np.cos(g) * 1.0
-        w = 11 * (1 - arc) + 2.5
-        nx, ny = np.cos(g), np.sin(g)
-        o = np.stack([X(ox + nx * 0 + w * np.sin(g)), oy - w * np.cos(g)], 1)
-        i_ = np.stack([X(ox - w * np.sin(g)), oy + w * np.cos(g)], 1)
-        m.poly(np.concatenate([o, i_[::-1]]), 255)
-        m.poly([(X(26), c - 14), (X(62), c + 6), (X(56), c + 16), (X(24), c + 6)], 255)
-    m.poly([(c - 30, c - 30), (c + 30, c - 30), (c + 31, c + 6), (c + 19, c + 58), (c + 9, c + 68), (c - 9, c + 68), (c - 19, c + 58), (c - 31, c + 6)], 255)
-    for s in (-1, 1):
-        m.poly([(c + s * 11, c + 2), (c + s * 24, c - 6), (c + s * 22, c + 7), (c + s * 13, c + 10)], 0)
-        m.poly([(c + s * 4, c + 50), (c + s * 11, c + 46), (c + s * 9, c + 55)], 0)
-    wear = fbm(rng, n, (3, 12), 3) + 0.5 * noise(rng, n, 20)
-    k = (m.arr() > 127) & (wear < 1.45)
-    paint = hexc("7c2f22") * (0.9 + 0.35 * (a.mean(-1, keepdims=True) / 140 - 0.6))
-    a = np.where(k[..., None], paint + 5 * noise(rng, n, (3, 10))[..., None], a)
-    e = np.minimum(np.minimum(*np.mgrid[0:n, 0:n]), np.minimum(*(n - 1 - np.mgrid[0:n, 0:n])))
-    a = np.where((e < 9)[..., None], a * 0.62, a)
-    p = Paint(a, (False, False))
-    for x in (20, n - 20):
-        for y in (22, n - 22):
-            nail(p, x, y, 6.5)
-    return p.arr()
-
-
 def t_mushroom(rng, n):
     """Cap seen from above, filling the whole square: dark crown, pale frilled rim, scales round the middle."""
     yy, xx = np.mgrid[0:n, 0:n] - n / 2 + 0.5
@@ -1293,20 +1286,33 @@ def t_snow_roof_a(rng, n):
 T, U, F = (True, True), (True, False), (False, False)
 # name: (size, colours, wraps (u, v), dither, sharpening)
 LIST = {
-    "grass": (128, 16, T), "grass_dirt": (128, 16, T), "path": (128, 16, T), "mud": (128, 16, T), "sand": (128, 16, T),
+    "grass": (128, 16, T), "path": (128, 16, T), "mud": (128, 16, T), "sand": (128, 16, T),
     "straw": (128, 16, T), "snow": (128, 16, T), "rock": (128, 16, T), "cliff": (128, 256, T), "cliff_snow": (128, 256, U),
     "stonewall": (128, 16, T), "wood_planks": (128, 16, T), "wood_log": (128, 16, T), "wood_end": (64, 16, F),
     "wicker": (128, 16, T), "rope": (64, 16, T), "iron": (64, 16, T), "thatch": (128, 16, T), "roof_wood": (128, 16, T),
     "net_a": (64, 16, T), "grass_tuft_a": (64, 16, F), "leaves_a": (128, 256, F), "flowers_a": (64, 16, F), "hay": (128, 16, T),
-    "water_t": (64, 16, T), "sign": (64, 16, F), "mushroom": (64, 16, F), "sky": (128, 256, U), "mountains_a": (128, 256, U),
+    "water_t": (64, 16, T), "mushroom": (64, 16, F), "sky": (128, 256, U), "mountains_a": (128, 256, U),
     "pine_a": (128, 16, F), "bush_a": (64, 16, F),
     # half as high as wide
     "path_edge_t": (128, 16, U), "sand_edge_t": (128, 16, U), "snow_edge_t": (128, 16, U), "snow_roof_a": (128, 16, F),
+    "meadow_a": (128, 16, F),  # two strips of wild plants, one over the other
 }
 
 
 def tmh_bytes(size, colours, name=""):
     return size * size // (2 if "edge" in name or "roof_a" in name else 1) // (2 if colours == 16 else 1) + colours * 4 + 48
+
+
+# last hand on the colours: (what is left of the saturation, gain, tint).  Weathered grey wood, pale straw: a cold country, little colour but the grass.
+GRADE = {"grass": (0.82, 1.0, "ffffff"), "meadow_a": (0.85, 1.0, "ffffff"), "path": (0.8, 1.02, "fffdf8"), "wood_planks": (0.42, 1.12, "fbfcff"), "wood_log": (0.42, 1.14, "fbfcff"), "wood_end": (0.55, 1.15, "ffffff"), "roof_wood": (0.38, 1.08, "f6faff"), "wicker": (0.62, 1.12, "ffffff"),
+         "thatch": (0.66, 1.15, "ffffff"), "rope": (0.7, 1.0, "ffffff"), "hay": (0.8, 1.12, "ffffff"), "straw": (0.75, 1.08, "ffffff"), "net_a": (0.6, 1.1, "ffffff"), "mud": (0.75, 1.2, "ffffff"),
+         "leaves_a": (0.8, 1.18, "ffffff"), "pine_a": (0.85, 1.22, "ffffff"), "bush_a": (0.9, 1.15, "ffffff"), "stonewall": (0.7, 1.12, "f6faff"), "sand": (0.85, 1.05, "ffffff")}
+
+
+def graded(name, a):
+    keep, gain, tint = GRADE.get(name.replace("_edge_t", ""), (1, 1, "ffffff"))
+    lum = a @ np.array([0.299, 0.587, 0.114])
+    return np.clip((lum[..., None] + (a - lum[..., None]) * keep) * gain * hexc(tint) / 255, 0, 255)
 
 
 def make(name):
@@ -1320,6 +1326,7 @@ def make(name):
             a = reduce(a, 0.4, wrap)
     else:
         a = reduce(out, 0.15 if name == "sky" else 0.55, wrap)
+    a = graded(name, a)
     return quantise(a, colours, 0.5 if colours == 16 else 0.9, alpha)
 
 
