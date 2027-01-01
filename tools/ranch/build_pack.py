@@ -12,8 +12,10 @@ are `<name>.png`; `_a` is a cutout, `_t` translucent. A floor's footsteps follow
 wall whose name has a word of CAMERA_PASSES_WORDS does not stop the camera.
 
 Two ways to share the meshes out (--host):
-  216   for stage 216 as it is: its overlay draws meshes 0 (sky) to 4 of the first model, and meshes 0 and 1 of the second
-        in ways of its own (left empty). Everything goes in the first model. Nothing to patch in the game.
+  216   for stage 216: its overlay draws meshes 0 (sky) to 4 of the first model, and meshes 0 and 1 of the second in ways of
+        its own. Everything goes in the first model but the water, which the second has for itself: mesh 1 what runs (a
+        node with a word of RUNNING_WORDS), mesh 2 what is still. `--ranch` (games/mhfu/host/ranch.cpp) gives the stage
+        a list that scrolls both; without it the stage draws mesh 1 at a place of its own.
   free  props in the second model; the lists in <out>.draws.json must be given to the game.
 """
 from __future__ import annotations
@@ -42,7 +44,8 @@ FLOORS = {"grass": 1, "straw": 1, "hay": 1, "dirt": 3, "mud": 3, "sand": 3, "pat
 PLAIN_FLOOR = 3
 CAMERA_PASSES_WORDS = {"fence", "gate", "rail", "rails", "pen", "low", "prop", "round", "hex", "pond", "terraces", "long", "aviary"}
 ALPHA_TEST = 0x80  # the stage draws nothing under this alpha
-SKY, SOLID, CUTOUT, WATER, PROPS = "sky", "solid", "cutout", "water", "props"
+RUNNING_WORDS = {"brook", "stream", "fall", "falls"}
+SKY, SOLID, CUTOUT, FADES, PROPS, RUNNING, STILL = "sky", "solid", "cutout", "fades", "props", "running water", "still water"
 
 
 def words(name: str) -> set[str]:
@@ -98,7 +101,9 @@ class Builder:
         if name.startswith("sky_"):
             return SKY
         if name.startswith("water_") or texture.endswith("_t"):
-            return WATER
+            if not texture.startswith("water"):
+                return FADES  # a ground that fades over another
+            return RUNNING if words(name) & RUNNING_WORDS else STILL
         if name.startswith("prop_"):
             return PROPS
         if not name.startswith("static_"):
@@ -106,7 +111,7 @@ class Builder:
         return CUTOUT if texture.endswith("_a") else SOLID
 
     def models(self) -> tuple[bytes, bytes, dict]:
-        by_role: dict[str, dict[int, list[Part]]] = {r: {} for r in (SKY, SOLID, CUTOUT, WATER, PROPS)}
+        by_role: dict[str, dict[int, list[Part]]] = {r: {} for r in (SKY, SOLID, CUTOUT, FADES, PROPS, RUNNING, STILL)}
         for _, part in self.parts:
             if part.node.startswith("col_"):
                 continue
@@ -135,12 +140,12 @@ class Builder:
         first: list[int] = []
         second: list[int] = []
         if self.args.host == "216":
-            one = [mesh(r, first) for r in (SKY, SOLID, CUTOUT, PROPS, WATER)]  # water last: it lies over the rest
-            two = [empty("host: sky layer"), empty("host: moved mesh")]
-            second = [0]
+            one = [mesh(r, first) for r in (SKY, SOLID, CUTOUT, PROPS, FADES)]  # the fades last: they lie over the rest
+            two = [empty("host: sky layer"), mesh(RUNNING, second), mesh(STILL, second)]
+            second = second or [0]
         else:
-            one = [mesh(r, first) for r in (SKY, SOLID, CUTOUT, WATER)]
-            two = [empty("host: sky layer"), empty("host: moved mesh"), mesh(PROPS, second)]
+            one = [mesh(r, first) for r in (SKY, SOLID, CUTOUT, FADES)]
+            two = [empty("host: sky layer"), mesh(RUNNING, second), mesh(STILL, second), mesh(PROPS, second)]
         draw = lambda k, m: {"type": 1, "flags": 6 if m.name == SKY else 0, "alpha_reference": ALPHA_TEST, "mesh": k, "what": m.name}
         self.draws = {"static": [draw(k, m) for k, m in enumerate(one)], "dynamic": [draw(k, m) for k, m in enumerate(two) if m.groups]}
         a, stats_a = write_pmo(one, first, wide)
