@@ -6,9 +6,9 @@ import random
 import numpy as np
 
 V = lambda *a: np.array(a, float)
-SUN = V(0.45, 0.8, 0.4) / np.linalg.norm(V(0.45, 0.8, 0.4))
-WARM = V(0.52, 0.43, 0.26)
-COOL = V(0.64, 0.70, 0.86)
+SUN = V(-0.50, 0.78, 0.48) / np.linalg.norm(V(-0.50, 0.78, 0.48))  # the terrain's
+WARM = V(0.62, 0.53, 0.36)
+COOL = V(0.74, 0.79, 0.90)
 # average colour of each texture, used while the picture does not exist yet
 PLAIN = {
     "wood_log": (0.42, 0.29, 0.19), "wood_end": (0.74, 0.58, 0.37), "wood_planks": (0.58, 0.41, 0.25), "wicker": (0.66, 0.50, 0.27),
@@ -50,6 +50,7 @@ class Mesh:
         self.name, self.ground, self.extras = name, ground, extras
         self.fr = Frame()
         self.faces = []
+        self.south_only = not name.startswith("prop_gate")  # a gate will turn one day
         self.tint = V(1, 1, 1)
 
     def at(self, *a, **k):
@@ -58,6 +59,11 @@ class Mesh:
 
     def tris(self):
         return sum(len(f["p"]) - 2 for f in self.faces)
+
+    def unseen(self, out):
+        """Is a side of a closed shape turned away from the town camera?  It always looks to -z, 45 degrees either way, a little down."""
+        n = unit(self.fr.d(out))
+        return self.south_only and math.hypot(n[0], n[2]) > 0.3 and max(n @ unit(V(math.sin(a), y, math.cos(a))) for a in (-0.85, -0.4, 0, 0.4, 0.85) for y in (0.0, 0.5)) < 0.02
 
     def face(self, pts, mat, uv, out, normals=None, samples=None, tint=None, world=False):
         P = [np.asarray(p, float) if world else self.fr.p(p) for p in pts]
@@ -113,6 +119,8 @@ class Mesh:
                 continue
             j = (i + 1) % 4
             m = (lo[i] + lo[j] + hi[i] + hi[j]) / 4
+            if self.unseen(unit(np.cross(lo[j] - lo[i], hi[i] - lo[i])) * (1 if np.cross(lo[j] - lo[i], hi[i] - lo[i]) @ (m - c) > 0 else -1)):
+                continue
             self.quad(lo[i], lo[j], hi[j], hi[i], get(str(i)), m - c, tile, tint=tint, turn=turn)
         if "t" not in skip:
             self.quad(hi[0], hi[1], hi[2], hi[3], get("t"), sum(hi) / 4 - c, tile, tint=tint, turn=turn)
@@ -165,6 +173,8 @@ class Mesh:
                 if j in skip:
                     continue
                 out = norm[i][j] + norm[i][j + 1]
+                if self.unseen(out):
+                    continue
                 self.face([ring[i][j], ring[i][j + 1], ring[i + 1][j + 1], ring[i + 1][j]], mat,
                           [(j / n * around, vs[i]), ((j + 1) / n * around, vs[i]), ((j + 1) / n * around, vs[i + 1]), (j / n * around, vs[i + 1])], out,
                           [norm[i][j], norm[i][j + 1], norm[i + 1][j + 1], norm[i + 1][j]],
@@ -291,7 +301,7 @@ def to_blender(meshes, walls, have_texture):
                 me.polygons[q].material_index = names.index(f["mat"])
                 for t, c in zip(f["uv"], f["c"]):
                     uv.data[li].uv = t
-                    ca.data[li].color = (*[round(float(v), 3) for v in c], 1)
+                    ca.data[li].color = (*[round(float(v), 3) for v in c[:3]], float(c[3]) if len(c) > 3 else 1)
                     li += 1
             me.color_attributes.active_color = ca
             me.color_attributes.render_color_index = 0

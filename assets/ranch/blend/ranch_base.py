@@ -209,6 +209,48 @@ class Base:
         uv = [(u[0], v[0]), (u[1], v[0]), (u[1], v[1]), (u[0], v[1])]
         self.snows.append(([m.fr.p(p) for p in roof], uv, m.fr.d(V(0, 1, 0))))
 
+    def shades(self):
+        """Soft shadows on the ground: under what stands alone, and along the fences.  Under half opacity: the stage has to keep low alphas
+        (a byte the program sets); without it they are simply not drawn."""
+        m = self.mesh("water_d_shade")
+        dark, fall = V(0.10, 0.14, 0.16), V(0.50 / 0.78, 0, -0.48 / 0.78)
+        up = V(0, 1, 0)
+
+        def put(pts, alpha):
+            m.face([self.up(p, 4) for p in pts], "snow", [(p[0] / 300 % 1 * 0.1, p[2] / 300 % 1 * 0.1) for p in pts], up, tint=dark, world=True)
+            m.faces[-1]["alpha"] = alpha if np.allclose(m.faces[-1]["p"][0], self.up(pts[0], 4)) else alpha[::-1]
+
+        from shapely.geometry import MultiPoint
+        tall = {"well": 120, "shed": 190, "board": 130, "item_box": 70, "cart": 80, "bales": 90, "barrels": 80, "logs": 90, "arch": 260, "long_stable": 190, "hex_leanto": 170, "round_feeder": 150, "hex_logs": 90, "haystack": 90, "trough": 40,
+                "terraces_shelter": 60}
+        for name, pts in self.solids + [("aviary", [V(p[0], 0, p[2]) for p in self.pens["aviary"].line])]:
+            h = 260 if name == "aviary" else tall.get(name)
+            if not h:
+                continue
+            c = sum(pts) / len(pts)
+            base = [c + (p - c) * 1.18 for p in pts]
+            hull = list(MultiPoint([(p[0], p[2]) for q in base for p in (q, q + fall * h)]).convex_hull.simplify(25).exterior.coords)[:-1]
+            inner = c + fall * h * 0.35
+            ring = [V(x, 0, z) for x, z in hull]
+            for a, b in zip(ring, ring[1:] + ring[:1]):
+                mid = [inner + (q - inner) * 0.62 for q in (a, b)]
+                put([inner, mid[0], mid[1]], [0.78, 0.70, 0.70])
+                put([mid[0], a, b, mid[1]], [0.70, 0.0, 0.0, 0.70])
+        for pen in self.pens.values():
+            if pen.id in ("aviary", "pond"):
+                continue
+            pts = pen.posts(330)
+            nor = pen.normals(pts)
+            wide = {"round": 90, "hex": 80, "long": 60, "terraces": 90}[pen.id]
+            for k in range(len(pts) - 1):
+                a, b = pts[k], pts[k + 1]
+                out = unit(nor[k] + nor[k + 1])
+                side = 1 if out @ fall > 0 else -1
+                lean = abs(out @ unit(fall))
+                if lean < 0.25:
+                    continue
+                put([a, b, b + nor[k + 1] * side * wide * lean, a + nor[k] * side * wide * lean], [0.62, 0.62, 0.0, 0.0])
+
     def lay_snow(self):
         m = self.mesh("prop_zz_snow")
         for pts, uv, up in self.snows:

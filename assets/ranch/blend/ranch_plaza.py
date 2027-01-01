@@ -110,10 +110,10 @@ class Plaza(Base):
         m.face(ib[:n], "iron", [(0.5, 0.5)] * n, V(0, 1, 0), tint=(0.55, 0.8, 1.0))
         for s in (-1, 1):
             m.tube([V(s * 84, 40, 0), V(s * 78, 200, 0)], [15, 13], 5, "wood_log")
-        m.tube([V(-112, 138, 0), V(108, 141, 0)], 13, 5, "wood_log", ("wood_end", "wood_end"), tint=DARK)
-        m.tube([V(-20, 139, 0), V(24, 140, 0)], 18, 5, "rope", ("rope", "rope"), tile=64)
-        m.tube([V(6, 128, 14), V(6, 86, 16)], 4, 3, "rope", tile=64)
-        self.bucket(m, V(6, 58, 16))
+        m.tube([V(-112, 110, 0), V(108, 113, 0)], 13, 5, "wood_log", ("wood_end", "wood_end"), tint=DARK)
+        m.tube([V(-20, 111, 0), V(24, 112, 0)], 18, 5, "rope", ("rope", "rope"), tile=64)
+        m.tube([V(6, 102, 14), V(6, 80, 16)], 4, 3, "rope", tile=64)
+        self.bucket(m, V(6, 46, 16))
         t = V(0, 13, 0)
         for s in (-1, 1):
             a, b, t0, t1 = V(-124, 168, 70 * s), V(122, 174, 70 * s), V(-118, 222, 0), V(116, 217, 0)
@@ -124,6 +124,15 @@ class Plaza(Base):
                 m.quad(p - t, q - t, q, p, "thatch", V(x, 0, 0), tile=120)
         m.tube([V(-132, 224, 0), V(128, 219, 0)], 10, 4, "wood_log", ("wood_end", "wood_end"), roll=math.pi / 4)
         self.round_solid("well", o, 106, 8)
+        # stone trough fed from the well; it fills the place where the roof would hide somebody
+        q = self.centre + V(-5, 0, -262)
+        m.at(self.up(q), 0.06)
+        m.box(V(0, -6, 0), (196, 50, 72), "stonewall", top=0.94, skip="bt", tile=130)
+        for s in (-1, 1):
+            m.quad(V(-92, 44, 34 * s), V(92, 44, 34 * s), V(84, 44, 22 * s), V(-84, 44, 22 * s), "rock", V(0, 1, 0), tile=120)
+            m.quad(V(92 * s, 44, -34), V(92 * s, 44, 34), V(84 * s, 44, 22), V(84 * s, 44, -22), "rock", V(0, 1, 0), tile=120)
+        m.quad(V(-84, 36, -22), V(84, 36, -22), V(84, 36, 22), V(-84, 36, 22), "water_t", V(0, 1, 0), tile=130, tint=(0.8, 0.95, 1.0))
+        self.solid("trough", q, (210, 150), 0.06)
 
     def shed(self):
         """Feed shed, open toward the middle of the plaza."""
@@ -232,6 +241,14 @@ class Plaza(Base):
         self.bale(m, V(8, -3, 70), -0.08)
         self.bale(m, V(6, 53, 34), 0.35, (100, 54, 60))
         self.solid("bales", o + Frame(yaw=0.5).d(V(0, 0, 35)), (130, 150), 0.5)
+        # haystacks behind the shed, where nobody could be seen
+        for x, z, s in ((9480, 10085, 1.0), (9700, 9990, 0.92)):
+            o = V(x, 0, z)
+            m.at(self.up(o), x * 0.01)
+            m.tube([V(0, -6, 0), V(0, 48 * s, 0)], [104 * s, 112 * s], 8, "hay", tile=110, around=4)
+            m.cone(V(0, 47 * s, 0), 114 * s, 84 * s, 8, "hay", tip=(8, 6), tile=110)
+            m.tube([V(4, 110 * s, 3), V(9, 152 * s, 6)], [7, 5], 4, "wood_log", (None, "wood_end"))
+            self.round_solid("haystack", o, 110 * s, 8)
         # barrels, bucket and sack near the item box
         o = pc + V(765, 0, 400)
         m.at(self.up(o), 0.2)

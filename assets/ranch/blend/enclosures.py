@@ -19,7 +19,7 @@ from ranch_pens import Pens  # noqa: E402
 from ranch_plaza import Plaza  # noqa: E402
 
 # stand-ins painted from a shared texture with a tint, so that no extra picture is needed
-ALIAS = {"lamp": ("straw", (1.0, 0.95, 0.75)), "sack": ("rope", (0.95, 0.9, 0.8)), "paper": ("snow", (1.35, 1.2, 0.88)),
+ALIAS = {"lamp": ("snow", (0.80, 0.71, 0.53)), "sack": ("rope", (0.95, 0.9, 0.8)), "paper": ("snow", (1.35, 1.2, 0.88)),
          "antler": ("snow", (0.95, 0.86, 0.68)), "gold": ("iron", (2.2, 1.7, 0.7))}
 
 
@@ -76,6 +76,7 @@ def main():
     ranch.build_pens()
     ranch.build_plaza()
     ranch.lay_snow()
+    ranch.shades()
     for m in ranch.meshes:
         for f in m.faces:
             if f["mat"] in ALIAS:
@@ -91,14 +92,18 @@ def main():
                     s = centre - mid[q]
                 shift.append(s)
             f["uv"] = [(u + shift[0], v + shift[1]) for u, v in f["uv"]]
-    rm.bake(ranch.meshes, ground)
+    shade = [m for m in ranch.meshes if m.name.startswith("water_")]
+    rm.bake([m for m in ranch.meshes if m not in shade], ground)
+    for m in shade:
+        for f in m.faces:
+            f["c"] = [(*f["tint"], a) for a in f["alpha"]]
     rm.to_blender(ranch.meshes, ranch.walls, lambda n: os.path.exists(os.path.join(tex, n + ".png")))
     rm.export(out)
     contours(ranch, os.path.join(a.ranch, "notes/enclos-contours.json"))
     groups = {}
     for m in ranch.meshes:
         parts = m.name.split("_")
-        key = parts[2] if parts[1] in ("pen", "gate") else "plaza+entrance"
+        key = parts[2] if parts[1] in ("pen", "gate") else "shade" if parts[0] == "water" else "plaza+entrance"
         groups[key] = groups.get(key, 0) + m.tris()
         print(f"  {m.name:30s} {m.tris():5d} triangles, materials: {', '.join(sorted({f['mat'] for f in m.faces}))}")
     print("triangles per pen:", groups, "total", sum(groups.values()))

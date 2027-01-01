@@ -1304,7 +1304,7 @@ def tmh_bytes(size, colours, name=""):
 
 
 # last hand on the colours: (what is left of the saturation, gain, tint).  Weathered grey wood, pale straw: a cold country, little colour but the grass.
-GRADE = {"grass": (0.60, 1.03, "ffffff"), "meadow_a": (0.74, 1.12, "ffffff"), "path": (0.85, 1.04, "fffaf4"), "wood_planks": (0.42, 1.12, "fbfcff"), "wood_log": (0.42, 1.14, "fbfcff"), "wood_end": (0.55, 1.15, "ffffff"), "roof_wood": (0.38, 1.08, "f6faff"), "wicker": (0.62, 1.12, "ffffff"),
+GRADE = {"grass": (0.52, 1.04, "ffffff"), "meadow_a": (0.64, 1.12, "ffffff"), "path": (0.80, 1.02, "fffaf4"), "wood_planks": (0.42, 1.12, "fbfcff"), "wood_log": (0.42, 1.14, "fbfcff"), "wood_end": (0.55, 1.15, "ffffff"), "roof_wood": (0.38, 1.08, "f6faff"), "wicker": (0.62, 1.12, "ffffff"),
          "thatch": (0.66, 1.15, "ffffff"), "rope": (0.7, 1.0, "ffffff"), "hay": (0.8, 1.12, "ffffff"), "straw": (0.75, 1.08, "ffffff"), "net_a": (0.6, 1.1, "ffffff"), "mud": (0.75, 1.2, "ffffff"),
          "leaves_a": (0.8, 1.18, "ffffff"), "pine_a": (0.85, 1.22, "ffffff"), "bush_a": (0.9, 1.15, "ffffff"), "stonewall": (0.7, 1.12, "f6faff"), "sand": (0.85, 1.05, "ffffff")}
 
